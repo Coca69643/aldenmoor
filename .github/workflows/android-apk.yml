@@ -54,6 +54,13 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
+      - name: Preparar assets web (www)
+        run: |
+          set -e
+          mkdir -p www
+          cp -r index.html css js icons manifest.json sw.js _headers www/
+          ls -la www
+
       - name: Adicionar plataforma Android (Capacitor)
         shell: bash
         run: |
