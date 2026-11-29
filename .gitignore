@@ -1,0 +1,8 @@
+# dependências de desenvolvimento
+node_modules/
+
+# artefatos de build / sistema
+*.log
+.DS_Store
+.vscode/
+.idea/
