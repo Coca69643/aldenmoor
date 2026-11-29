@@ -19,11 +19,13 @@ function shadow(ctx, x, y, w, alpha) {
 }
 
 // ---------- CAÇADOR (jogador) ----------
-// Desenha um caçador com capa, capacete, espada. `f` = direção (1/-1).
+// Desenha um caçador com capa, capacete e ARCO (v3: ataque principal é tiro).
+// `f` = direção (1/-1). `shoot` = progresso do tiro (0..1) para o efeito de corda.
 export function drawHunter(ctx, x, y, opts = {}) {
   const f = opts.facing || 1;
   const bob = opts.bob || 0;
-  const atk = opts.attack || 0;      // 0..1 progresso do golpe
+  const atk = opts.attack || 0;      // 0..1 progresso do golpe de melee
+  const shoot = opts.shoot || 0;     // 0..1 progresso do tiro
   const hurt = opts.hurt || false;
   const ox = x - 6;
   const oy = y + bob;
@@ -34,6 +36,7 @@ export function drawHunter(ctx, x, y, opts = {}) {
     corpo: '#caa06a', corpoD: '#8a6a3a',
     metal: '#d8d8e0', metalD: '#9a9aa8',
     pele: '#e0b890',
+    bow: '#a87848', bowD: '#7a5030',
   };
 
   // pernas (com passo)
@@ -64,39 +67,47 @@ export function drawHunter(ctx, x, y, opts = {}) {
   // viseira
   px(ctx, (f > 0 ? ox + 3 : ox + 2), oy + 3, C.metalD);
 
-  // braço + espada
+  // braço + arco (v3: arma principal)
+  const handX = f > 0 ? ox + 4 : ox + 1;
+  const handY = oy + 6;
   if (atk > 0.02) {
-    // movimento de golpe: espada se ergue e desce
-    const a = atk * Math.PI; // 0..PI
-    const swx = ox + (f > 0 ? 4 : 1);
-    const syy = oy + 6;
-    const sx = swx + Math.cos(a) * f * 5 - f * 2;
-    const sy = syy - Math.sin(a) * 4;
-    // brilho do golpe
-    if (atk > 0.15 && atk < 0.85) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(swx, syy);
-      ctx.lineTo(sx, sy);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(201,168,120,0.6)';
-      ctx.beginPath();
-      ctx.arc(swx, syy, 5, -1.2 * f, 1.2 * f);
-      ctx.stroke();
-    }
-    // espada
-    for (let i = 0; i < 5; i++) {
-      const t = i / 4;
-      const ex = lerp(swx, sx, t);
-      const ey = lerp(syy, sy, t);
-      px(ctx, ex, ey, C.metal);
-    }
-    px(ctx, swx, syy, C.metalD); // guarda-mão
-  } else {
-    // espada embainhada / braço
-    px(ctx, f > 0 ? ox + 4 : ox + 1, oy + 6, C.corpoD);
+    // golpe de melee com a empunhadura do arco
+    const a = atk * Math.PI;
+    const sx = handX + Math.cos(a) * f * 5 - f * 2;
+    const sy = handY - Math.sin(a) * 4;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(handX, handY); ctx.lineTo(sx, sy); ctx.stroke();
+    ctx.strokeStyle = 'rgba(201,168,120,0.6)';
+    ctx.beginPath(); ctx.arc(handX, handY, 5, -1.2 * f, 1.2 * f); ctx.stroke();
   }
+  // arco: curva aberta na direção do caçador
+  ctx.strokeStyle = C.bow;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  const bx = handX + f * 1;
+  ctx.moveTo(bx, handY - 4);
+  ctx.quadraticCurveTo(bx + f * 4, handY, bx, handY + 4);
+  ctx.stroke();
+  // corda do arco (estica ao disparar)
+  ctx.strokeStyle = 'rgba(240,230,200,0.9)';
+  const pull = shoot > 0 ? (1 - shoot) * f * 3 : 0;
+  ctx.beginPath();
+  ctx.moveTo(bx, handY - 4);
+  ctx.lineTo(bx - pull, handY);
+  ctx.lineTo(bx, handY + 4);
+  ctx.stroke();
+  // seta quando disparando
+  if (shoot > 0.2 && shoot < 0.95) {
+    ctx.strokeStyle = '#ffe070';
+    ctx.beginPath();
+    ctx.moveTo(bx - pull, handY);
+    ctx.lineTo(bx - pull + f * 7, handY);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe070';
+    ctx.fillRect(bx - pull + f * 7 - (f > 0 ? 2 : 0), handY - 1, 2, 2);
+  }
+  px(ctx, handX, handY, C.corpoD); // braço
 }
 
 function lerp(a, b, t) { return a + (b - a) * t; }

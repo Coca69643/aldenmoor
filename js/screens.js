@@ -4,7 +4,7 @@
 //  (mapa com ramificações + eventos + relíquias), Game Over, Ajuda.
 // ============================================================
 
-import { VW, VH, ARENA, BIOMES, state, saveSave, rng, rand, randInt, choice, shuffle, clamp, SURVIVAL, ACHIEVEMENTS } from './core.js';
+import { VW, VH, ARENA, BIOMES, state, saveSave, resetSave, rng, rand, randInt, choice, shuffle, clamp, SURVIVAL, ACHIEVEMENTS } from './core.js';
 import * as SFX from './audio.js';
 import { createJoystick } from './input.js';
 import { Player, Monster, Projectile, Pickup, Particle, FloatText } from './entities.js';
@@ -23,30 +23,46 @@ function el(tag, cls, style) {
 const MATERIAL_LABEL = { osso: '🦴', pelo: '🟤', essência: '💧', cristal: '💎', carne: '🥩', medo: '🔮' };
 
 // ============================================================
-//  SPLASH
+//  SPLASH / MENU PRINCIPAL
+//  Layout horizontal de jogo: logo à esquerda, estatísticas e botões
+//  essenciais à direita. Nenhum botão empilhado.
 // ============================================================
 export class SplashScreen {
   constructor(game) { this.game = game; }
   enter() {
     const root = this.game.uiRoot;
     root.innerHTML = '';
-    const wrap = el('div', 'splash');
+    const m = state.meta;
+    const achCount = Object.keys(m.achievements).length;
+    const wrap = el('div', 'menu');
     wrap.innerHTML = `
-      <div class="sp-logo">
-        <div class="sp-sword">⚔</div>
-        <div class="sp-title">ALDENMOOR</div>
-        <div class="sp-sub">A CAÇADA · v2</div>
-        <div class="sp-line"></div>
-        <div class="sp-tag">Caça de monstros · Roguelike · Deckbuilding · Relíquias · Sobrevivência</div>
-      </div>
-      <div class="sp-bottom">
-        <button class="sp-btn primary" data-act="start">COMEÇAR CAÇADA</button>
-        <button class="sp-btn" data-act="help">COMO JOGAR</button>
-        <div class="sp-settings">
-          <button class="sp-toggle" data-act="sfx">Efeitos: ON</button>
-          <button class="sp-toggle" data-act="music">Música: ON</button>
+      <div class="menu-left">
+        <div class="sp-logo">
+          <div class="sp-sword">⚔</div>
+          <div class="sp-title">ALDENMOOR</div>
+          <div class="sp-sub">A CAÇADA · v3</div>
+          <div class="sp-line"></div>
+          <div class="sp-tag">Caça de monstros · Roguelike · Deckbuilding · Relíquias · Sobrevivência</div>
+          <div class="sp-note">100% offline · mobile landscape</div>
         </div>
-        <div class="sp-note">100% offline · toque na tela · landscape</div>
+      </div>
+      <div class="menu-right">
+        <div class="menu-stats">
+          <div class="ms-item"><span class="ms-ico">🪙</span><span class="ms-val">${m.gold}</span><span class="ms-lab">ouro</span></div>
+          <div class="ms-item"><span class="ms-ico">⚔</span><span class="ms-val">${m.totalKills}</span><span class="ms-lab">abates</span></div>
+          <div class="ms-item"><span class="ms-ico">🏆</span><span class="ms-val">${m.bestRun}</span><span class="ms-lab">melhor</span></div>
+          <div class="ms-item"><span class="ms-ico">🎖</span><span class="ms-val">${achCount}</span><span class="ms-lab">/${ACHIEVEMENTS.length}</span></div>
+        </div>
+        <div class="menu-buttons">
+          <button class="menu-btn primary" data-act="start">▶ CAÇAR</button>
+          <button class="menu-btn" data-act="help">COMO JOGAR</button>
+          <button class="menu-btn" data-act="ach">CONQUISTAS</button>
+          <div class="menu-row">
+            <button class="menu-toggle" data-act="sfx">EFETOS ${m.settings.sfx ? 'ON' : 'OFF'}</button>
+            <button class="menu-toggle" data-act="music">MÚSICA ${m.settings.music ? 'ON' : 'OFF'}</button>
+            <button class="menu-toggle" data-act="reset">RESET</button>
+          </div>
+        </div>
       </div>`;
     root.appendChild(wrap);
     wrap.querySelectorAll('[data-act]').forEach(b => {
@@ -55,20 +71,53 @@ export class SplashScreen {
         const act = b.dataset.act;
         if (act === 'start') this.game.goto(new CampScreen(this.game));
         else if (act === 'help') this.game.goto(new HelpScreen(this.game));
+        else if (act === 'ach') this.game.goto(new AchievementsScreen(this.game));
         else if (act === 'sfx') {
-          state.meta.settings.sfx = !state.meta.settings.sfx;
-          SFX.setSfxEnabled(state.meta.settings.sfx);
+          m.settings.sfx = !m.settings.sfx;
+          SFX.setSfxEnabled(m.settings.sfx);
           saveSave(); this.enter();
         } else if (act === 'music') {
-          state.meta.settings.music = !state.meta.settings.music;
-          if (state.meta.settings.music) SFX.startMusic(); else SFX.stopMusic();
+          m.settings.music = !m.settings.music;
+          if (m.settings.music) SFX.startMusic(); else SFX.stopMusic();
           saveSave(); this.enter();
+        } else if (act === 'reset') {
+          if (confirm('Apagar toda a progressão (ouro, materiais, conquistas)?')) {
+            resetSave(); SFX.sfx.hurt(); this.enter();
+          }
         }
       });
     });
     SFX.startMusic();
   }
   exit() { SFX.stopMusic(); }
+  update() {}
+  render() {}
+}
+
+// ============================================================
+//  CONQUISTAS
+// ============================================================
+export class AchievementsScreen {
+  constructor(game) { this.game = game; }
+  enter() {
+    const root = this.game.uiRoot;
+    root.innerHTML = '';
+    const m = state.meta;
+    const wrap = el('div', 'panel');
+    wrap.innerHTML = `<h2>CONQUISTAS</h2><div class="ach-grid"></div>
+      <button class="sp-btn primary" data-act="back">VOLTAR</button>`;
+    const grid = wrap.querySelector('.ach-grid');
+    ACHIEVEMENTS.forEach(a => {
+      const got = m.achievements[a.id];
+      const item = el('div', 'ach-card' + (got ? ' got' : ''));
+      item.innerHTML = `<span class="ac-ico">${got ? '🎖' : '🔒'}</span>
+        <div class="ac-body"><div class="ac-name">${a.name}</div><div class="ac-desc">${a.desc}</div></div>`;
+      grid.appendChild(item);
+    });
+    root.appendChild(wrap);
+    wrap.querySelector('[data-act="back"]').addEventListener('click', () => { SFX.sfx.click(); this.game.goto(new SplashScreen(this.game)); });
+  }
+  exit() {}
   update() {}
   render() {}
 }
@@ -87,7 +136,7 @@ export class HelpScreen {
       <div class="help-grid">
         <p><b>A Caçada</b> funde 5 camadas: <i>Monster Hunter</i> (caça, materiais, craft, chefes), <i>Roguelike</i> (mapa com ramificações, morte permanente, progressão entre runs), <i>Deckbuilding</i> (cartas de habilidade + upgrade/merge), <i>Relíquias</i> (artefatos passivos que mudam as regras, estilo Slay the Spire/Balatro) e <i>Sobrevivência</i> (fome, acampamento com instalações).</p>
         <p><b>O Mapa:</b> após cada combate você escolhe o próximo nó — <b>Combate</b>, <b>Elite</b> (mais difícil, dá Relíquia), <b>Boutique</b> (compra/remove cartas, poção), <b>Descanso</b> (cura ou upgrade de carta), <b>Santuário</b> (evento aleatório) e, no final, o <b>Chefe</b>.</p>
-        <p><b>Controles:</b> joystick à esquerda para mover. <b>ATACAR</b> para golpear (segure). Os cartões à direita são habilidades — toque para usá-los. <b>🧪</b> usa poção.</p>
+        <p><b>Controles:</b> joystick à esquerda para mover. <b>TIRO</b> (segure) atira com o arco — você pode <b>atirar enquanto se move</b>, recuando e kiting. <b>ESQ</b> faz um dash rápido com invulnerabilidade. Os cartões à direita são habilidades — toque para usá-los. <b>🧪</b> usa poção.</p>
         <p><b>Telegrafe de intenção:</b> cada monstro mostra o que fará a seguir (▼ ataque, ● tiro, ◀▶ carga). Planeje seus golpes.</p>
         <p><b>Fome:</b> a fome diminui durante a caçada. Abaixo do limiar, seu dano cai pela metade. Coma <b>carne</b> (picada no chão) para restaurar fome e PV. Relíquias e a Cozinha ajudam.</p>
         <p><b>Relíquias:</b> colhidas em elites, chefes e santuários. Cada uma altera suas regras pela run (dano, velocidade, escudo, lifesteal, eco, espinhos…).</p>
@@ -277,13 +326,16 @@ export class HuntScreen {
         <div class="gold" id="gold-amt">🪙 0</div>
         <div class="relic-badge" id="relic-badge"></div>
         <button class="icon-btn" id="potion-btn">🧪<span class="badge" id="potion-count">0</span></button>
-      </div>`;
+      </div>
+      <div class="hud-combo" id="combo-badge"></div>`;
     root.appendChild(this.hud);
 
     this.controls = el('div', 'controls');
     this.joystick = createJoystick(this.controls, { baseR: 44, knobR: 19 });
-    this.attackBtn = this.makeButton('ATACAR', 'attack-btn', 'bottom:36px;right:8px;', true);
+    this.attackBtn = this.makeButton('TIRO', 'attack-btn', 'bottom:36px;right:8px;', true);
     this.controls.appendChild(this.attackBtn);
+    this.dashBtn = this.makeButton('ESQ', 'dash-btn', 'bottom:118px;right:16px;', false);
+    this.controls.appendChild(this.dashBtn);
     this.cardRow = el('div', 'card-row');
     this.controls.appendChild(this.cardRow);
     root.appendChild(this.controls);
@@ -307,7 +359,12 @@ export class HuntScreen {
     }
     const specks = [];
     for (let i = 0; i < 60; i++) specks.push({ x: rand(ARENA.x, ARENA.x + ARENA.w), y: rand(ARENA.y, ARENA.y + ARENA.h), c: r() });
-    return { arr, specks };
+    // elementos de fundo distantes (parallax)
+    const far = [];
+    for (let i = 0; i < 6; i++) {
+      far.push({ x: rand(ARENA.x, ARENA.x + ARENA.w), y: rand(ARENA.y - 18, ARENA.y - 4), w: rand(10, 22), h: rand(4, 9) });
+    }
+    return { arr, specks, far };
   }
 
   makeButton(label, cls, style, big) {
@@ -343,6 +400,9 @@ export class HuntScreen {
     this.attackBtn.addEventListener('pointercancel', stopAttack);
     this.attackBtn.addEventListener('pointerleave', stopAttack);
 
+    // v3 — dash/esquiva (toque único)
+    this.dashBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (this.player.alive) this.player.tryDash(this.world); });
+
     this.potionBtn = this.hud.querySelector('#potion-btn');
     this.potionCountEl = this.hud.querySelector('#potion-count');
     this.potionBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.usePotion(); });
@@ -357,7 +417,7 @@ export class HuntScreen {
       spawnHit: (x, y, color) => this.spawnBurst(x, y, color, 5),
       spawnBurst: (x, y, color, n) => this.spawnBurst(x, y, color, n),
       addParticle: (x, y, vx, vy, color, life, size) => this.particles.push(new Particle(x, y, vx, vy, color, life, size)),
-      spawnProjectile: (x, y, vx, vy, dmg, color, owner) => this.projectiles.push(new Projectile(x, y, vx, vy, dmg, color, owner)),
+      spawnProjectile: (x, y, vx, vy, dmg, color, owner, fromPlayer) => this.projectiles.push(new Projectile(x, y, vx, vy, dmg, color, owner, fromPlayer)),
       collect: (p, player) => this.collect(p, player),
       onMonsterKilled: (m, attacker) => this.onMonsterKilled(m, attacker),
     };
@@ -509,7 +569,8 @@ export class HuntScreen {
 
     if (this.player.alive) {
       this.player.update(dt, this.joystick, this.world);
-      if (this.attackHeld) this.player.tryAttack(this.world);
+      // v3 — TIRO: segurando o botão, dispara repetidamente (atira enquanto se move)
+      if (this.attackHeld) this.player.tryShoot(this.world);
       this.player.resolveSwing(this.world);
     }
     for (const m of this.monsters) m.update(dt, this.player, this.world);
@@ -578,17 +639,21 @@ export class HuntScreen {
       <div class="draft-row"></div>
       <div class="draft-hint">Escolha um caminho · andar ${this.floorIndex + 1}/${this.mapFloors.length}</div>`;
     const row = overlay.querySelector('.draft-row');
-    const labels = { combate: '⚔ Combate', elite: '👾 Elite', boutique: '🛒 Boutique', descanso: '🔥 Descanso', santuário: '🕯 Santuário' };
-    const descs = {
-      combate: 'Materiais e ouro',
-      elite: 'Difícil — Relíquia garantida',
-      boutique: 'Compre/remova cartas e poções',
-      descanso: 'Cure ou upgrade uma carta',
-      santuário: 'Evento aleatório',
+    // v3 — cada tipo de nó tem ícone, cor e descrição DISTINTOS (não são todos iguais)
+    const NODE_STYLE = {
+      combate:  { ico: '⚔', name: 'COMBATE',   color: '#e04444', desc: 'Materiais, ouro\n+ experiência' },
+      elite:    { ico: '👾', name: 'ELITE',     color: '#b040e0', desc: 'Difícil\nRelíquia garantida' },
+      boutique: { ico: '🛒', name: 'BOUTIQUE',  color: '#4aa8e0', desc: 'Compre/remova\ncartas e poções' },
+      descanso: { ico: '🔥', name: 'DESCANSO',  color: '#e0a040', desc: 'Cure ou\nupgrade uma carta' },
+      santuário:{ ico: '🕯', name: 'SANTUÁRIO', color: '#4ac0a0', desc: 'Evento\naleatório' },
     };
     opts.forEach(kind => {
-      const card = el('button', 'draft-card');
-      card.innerHTML = `<div class="dc-name">${labels[kind] || kind}</div><div class="dc-desc">${descs[kind] || ''}</div>`;
+      const st = NODE_STYLE[kind] || { ico: '•', name: kind.toUpperCase(), color: '#9a8060', desc: '' };
+      const card = el('button', 'draft-card node-card');
+      card.style.borderColor = st.color;
+      card.style.boxShadow = `0 0 12px ${st.color}55, 0 4px 16px rgba(0,0,0,.6)`;
+      card.innerHTML = `<div class="dc-ico" style="color:${st.color}">${st.ico}</div>
+        <div class="dc-name">${st.name}</div><div class="dc-desc">${st.desc}</div>`;
       card.addEventListener('click', () => {
         SFX.sfx.map();
         overlay.remove();
@@ -779,6 +844,22 @@ export class HuntScreen {
     const rb = this.hud.querySelector('#relic-badge');
     if (rb) rb.textContent = this.player.relics.length ? `🔮${this.player.relics.length}` : '';
 
+    // v3 — combo de acertos consecutivos
+    const cb = this.hud.querySelector('#combo-badge');
+    if (cb) {
+      if (this.player.combo >= 3) {
+        cb.textContent = `${this.player.combo}x COMBO`;
+        cb.style.opacity = '1';
+      } else {
+        cb.style.opacity = '0';
+      }
+    }
+    // v3 — indicador de cooldown do dash
+    if (this.dashBtn) {
+      if (this.player.dashCd > 0) this.dashBtn.classList.add('cooling');
+      else this.dashBtn.classList.remove('cooling');
+    }
+
     if (this.cardBtns) {
       this.run.deck.forEach((c, i) => {
         const cd = this.cardBtns[i].querySelector('.cb-cd');
@@ -813,16 +894,38 @@ export class HuntScreen {
 
   renderBackground(ctx) {
     const bp = this.biome.palette;
+    // céu (com camada de fundo mais escura para profundidade)
     const sky = ctx.createLinearGradient(0, 0, 0, ARENA.y + ARENA.h);
     sky.addColorStop(0, bp.sky);
-    sky.addColorStop(1, bp.fog);
+    sky.addColorStop(0.6, bp.fog);
+    sky.addColorStop(1, bp.ground);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, VW, VH);
+
+    // elementos de fundo distantes (parallax leve, fixos)
+    ctx.globalAlpha = 0.5;
+    for (const d of this.decor.far) {
+      ctx.fillStyle = bp.fog;
+      ctx.fillRect(d.x, d.y, d.w, d.h);
+    }
+    ctx.globalAlpha = 1;
+
+    // chão
     ctx.fillStyle = bp.ground;
     ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
+    // textura do chão: linhas horizontais discretas
+    ctx.fillStyle = 'rgba(0,0,0,0.10)';
+    for (let gy = ARENA.y + 8; gy < ARENA.y + ARENA.h; gy += 14) {
+      ctx.fillRect(ARENA.x, gy, ARENA.w, 1);
+    }
+    // borda da arena
     ctx.strokeStyle = 'rgba(0,0,0,0.5)';
     ctx.lineWidth = 1;
     ctx.strokeRect(ARENA.x + 0.5, ARENA.y + 0.5, ARENA.w - 1, ARENA.h - 1);
+    // brilho interno suave nas bordas
+    ctx.strokeStyle = bp.accent + '33';
+    ctx.strokeRect(ARENA.x + 1.5, ARENA.y + 1.5, ARENA.w - 3, ARENA.h - 3);
+
     for (const s of this.decor.specks) {
       ctx.fillStyle = s.c > 0.5 ? bp.accent : 'rgba(0,0,0,0.25)';
       ctx.fillRect(s.x | 0, s.y | 0, 1, 1);
@@ -845,8 +948,9 @@ export class HuntScreen {
         ctx.fillRect(d.x - 2, d.y - 10 * d.s, 5, 10 * d.s);
       }
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
+    // sombra no chão sob os elementos
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(ARENA.x, ARENA.y + ARENA.h - 6, ARENA.w, 6);
   }
 }
 

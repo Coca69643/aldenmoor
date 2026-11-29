@@ -4,7 +4,7 @@
 //  Itens, Partículas e Textos flutuantes.
 // ============================================================
 
-import { VW, VH, ARENA, clamp, dist, angleTo, TAU, rng, rand, choice } from './core.js';
+import { VW, VH, ARENA, clamp, dist, dist2, angleTo, TAU, rng, rand, choice } from './core.js';
 import { drawHunter, drawMonster, drawItem, drawFloat, drawParticle, shadow } from './sprites.js';
 
 // ---------- ESTADO MUNDO (compartilhado durante uma caçada) ----------
@@ -52,13 +52,25 @@ export class Player {
     this.relicShield = false;
     this.relics = []; // ids das relíquias da run
     // estado de ataque
-    this.atkTimer = 0;       // progresso do golpe (0..1)
+    this.atkTimer = 0;       // progresso do golpe de melee (0..1)
     this.atkCooldown = 0;
     this.atkRange = 20;
     this.atkArc = 1.1;
     this.invuln = 0;
     this.hurtFlash = 0;
     this.walkPhase = 0;
+    // v3 — ataque à distância (arco): atira enquanto se move
+    this.shootCooldown = 0;  // cooldown do tiro
+    this.shootRange = 340;   // alcance do tiro
+    this.shotSpeed = 380;    // velocidade do projétil
+    this.moveAngle = 0;      // direção do último movimento (para dash/mira)
+    // v3 — dash/esquiva
+    this.dashTimer = 0;
+    this.dashCd = 0;
+    this.dashVx = 0;
+    this.dashVy = 0;
+    this.combo = 0;          // contador de acertos consecutivos
+    this.comboTimer = 0;
     this.deck = run.deck;          // instâncias de cartões
     this.potions = run.potions;
     this.kills = 0;
@@ -92,6 +104,7 @@ export class Player {
       const len = Math.hypot(mx, my) || 1;
       mx /= len; my /= len;
       this.facing = mx >= 0 ? 1 : -1;
+      this.moveAngle = Math.atan2(my, mx);
       const sp = this.speedTotal;
       this.x += mx * sp * dt;
       this.y += my * sp * dt;
@@ -99,13 +112,25 @@ export class Player {
     } else {
       this.walkPhase = 0;
     }
-    // limiar da arena
+
+    // dash em curso: deslocamento rápido com invulnerabilidade
+    if (this.dashTimer > 0) {
+      this.dashTimer -= dt;
+      this.x += this.dashVx * dt;
+      this.y += this.dashVy * dt;
+      this.invuln = Math.max(this.invuln, 0.05);
+    }
+
+    // limiar da arena (após movimento normal + dash)
     this.x = clamp(this.x, ARENA.x + this.r, ARENA.x + ARENA.w - this.r);
     this.y = clamp(this.y, ARENA.y + this.r + 4, ARENA.y + ARENA.h - this.r);
 
     // timers
     if (this.atkTimer > 0) this.atkTimer = Math.max(0, this.atkTimer - dt * 3.2);
     if (this.atkCooldown > 0) this.atkCooldown = Math.max(0, this.atkCooldown - dt);
+    if (this.shootCooldown > 0) this.shootCooldown = Math.max(0, this.shootCooldown - dt);
+    if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - dt);
+    if (this.comboTimer > 0) { this.comboTimer -= dt; if (this.comboTimer <= 0) this.combo = 0; }
     if (this.invuln > 0) this.invuln = Math.max(0, this.invuln - dt);
     if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt * 4);
 
@@ -122,6 +147,51 @@ export class Player {
     this.atkTimer = 1;
     this._swung = false;
     this.atkCooldown = 0.34;
+    return true;
+  }
+
+  // v3 — TIRO À DISTANCIÁ (arco): atira enquanto se move. Mira no monstro
+  // mais próximo dentro do alcance; se não houver alvo, atira na direção do
+  // movimento. O cooldown é curto, permitindo recuo/kiting.
+  tryShoot(world) {
+    if (!this.alive || this.shootCooldown > 0) return false;
+    this.shootCooldown = 0.30;
+    // escolhe o alvo: monstro mais próximo dentro do alcance
+    let target = null, best = this.shootRange * this.shootRange;
+    for (const m of world.monsters) {
+      if (!m.alive) continue;
+      const d = dist2(m.x, m.y, this.x, this.y);
+      if (d < best) { best = d; target = m; }
+    }
+    const ang = target
+      ? Math.atan2(target.y - this.y, target.x - this.x)
+      : (this.moveAngle || (this.facing > 0 ? 0 : Math.PI));
+    const dmg = this.dmg * 0.85;
+    world.spawnProjectile(
+      this.x + Math.cos(ang) * 6,
+      this.y - 2 + Math.sin(ang) * 6,
+      Math.cos(ang) * this.shotSpeed,
+      Math.sin(ang) * this.shotSpeed,
+      dmg, '#ffe070', this, true
+    );
+    world.sfx('shoot');
+    // efeito visual de sopro na mão
+    world.addParticle(this.x + Math.cos(ang) * 8, this.y - 2 + Math.sin(ang) * 8, Math.cos(ang) * 40, Math.sin(ang) * 40, '#ffd840', 0.2, 1);
+    return true;
+  }
+
+  // v3 — DASH / ESQUIVA: rápido deslocamento com invulnerabilidade.
+  tryDash(world) {
+    if (!this.alive || this.dashCd > 0 || this.dashTimer > 0) return false;
+    this.dashCd = 1.1;
+    this.dashTimer = 0.18;
+    const ang = this.moveAngle || (this.facing > 0 ? 0 : Math.PI);
+    const sp = 320;
+    this.dashVx = Math.cos(ang) * sp;
+    this.dashVy = Math.sin(ang) * sp;
+    this.invuln = Math.max(this.invuln, 0.22);
+    world.sfx('dodge');
+    world.spawnBurst(this.x, this.y, '#7fd0ff', 10);
     return true;
   }
 
@@ -190,6 +260,7 @@ export class Player {
       facing: this.facing,
       bob: Math.sin(t * 4) * 0.5,
       attack: this.atkTimer,
+      shoot: this.shootCooldown > 0 ? 1 - (this.shootCooldown / 0.30) : 0,
       hurt: this.hurtFlash > 0.4,
       walk: Math.abs(this.x - (this._lx || this.x)) > 0.5 || Math.abs(this.y - (this._ly || this.y)) > 0.5,
       walkPhase: this.walkPhase,
@@ -442,11 +513,15 @@ export class Monster {
 }
 
 // ---------- PROJÉTIL ----------
+// owner: o jogador ('player') ou um Monster. Projéteis do jogador ferem
+// monstros; projéteis de monstros ferem o jogador.
 export class Projectile {
-  constructor(x, y, vx, vy, dmg, color, owner) {
+  constructor(x, y, vx, vy, dmg, color, owner, fromPlayer = false) {
     this.x = x; this.y = y; this.vx = vx; this.vy = vy;
     this.dmg = dmg; this.color = color; this.owner = owner;
-    this.r = 3; this.alive = true; this.life = 3;
+    this.fromPlayer = fromPlayer;
+    this.r = fromPlayer ? 3 : 3;
+    this.alive = true; this.life = 3;
     this.t = 0;
   }
   update(dt, player, world) {
@@ -457,9 +532,28 @@ export class Projectile {
     if (this.life <= 0 || this.x < ARENA.x || this.x > ARENA.x + ARENA.w || this.y < ARENA.y || this.y > ARENA.y + ARENA.h) {
       this.alive = false; return;
     }
-    if (player.alive && dist(this.x, this.y, player.x, player.y) < this.r + player.r) {
-      player.takeDamage(this.dmg, this.x, world);
-      this.alive = false;
+    if (this.fromPlayer) {
+      // projétil do caçador: fere monstros
+      for (const m of world.monsters) {
+        if (!m.alive) continue;
+        if (dist(this.x, this.y, m.x, m.y) < this.r + m.r) {
+          m.takeDamage(this.dmg, this.x < m.x ? 1 : -1, world, this.owner);
+          // combo do caçador
+          if (this.owner && this.owner.combo !== undefined) {
+            this.owner.combo++;
+            this.owner.comboTimer = 2.0;
+          }
+          this.alive = false;
+          world.spawnHit(this.x, this.y, this.color);
+          return;
+        }
+      }
+    } else {
+      // projétil de monstro: fere o caçador
+      if (player.alive && dist(this.x, this.y, player.x, player.y) < this.r + player.r) {
+        player.takeDamage(this.dmg, this.x, world);
+        this.alive = false;
+      }
     }
   }
   render(ctx) {

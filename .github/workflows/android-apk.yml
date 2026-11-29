@@ -64,6 +64,21 @@ jobs:
       - name: Sincronizar assets web para o APK
         run: npx cap sync android
 
+      - name: Travar orientação em landscape
+        # O jogo é 100% landscape. Injeta screenOrientation=landscape na
+        # activity principal do AndroidManifest gerado pelo Capacitor.
+        run: |
+          set -e
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if grep -q 'android:screenOrientation' "$MANIFEST"; then
+            echo "screenOrientation já definido"
+          else
+            # Insere o atributo na primeira <activity ...> da atividade principal.
+            sed -i 's|<activity |<activity android:screenOrientation="landscape" |g' "$MANIFEST"
+            echo "Orientação travada em landscape"
+          fi
+          grep -o 'android:screenOrientation="landscape"' "$MANIFEST" | head -1
+
       - name: Montar APK (Gradle)
         working-directory: android
         # ANDROID_HOME já está definido no nível do job.

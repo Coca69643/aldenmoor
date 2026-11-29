@@ -112,7 +112,7 @@ ok(m.achievements.slayer_100 === true, 'conquista slayer_100 desbloqueada');
 // todas as cartas aplicam sem erro
 const world = {
   monsters: [], sfx: noop, float: noop, spawnHit: noop, spawnBurst: noop,
-  addParticle: noop, spawnProjectile: (x, y, vx, vy, dmg, color, owner) => { world.projectiles.push(new Projectile(x, y, vx, vy, dmg, color, owner)); },
+  addParticle: noop, spawnProjectile: (x, y, vx, vy, dmg, color, owner, fromPlayer) => { world.projectiles.push(new Projectile(x, y, vx, vy, dmg, color, owner, fromPlayer)); },
   projectiles: [], collect: noop, onMonsterKilled: noop,
 };
 let cardErrors = 0;
@@ -144,6 +144,33 @@ try {
   player.takeDamage(5, 40, world);
 } catch (e) { playerErrors++; console.log('  ✗ player', e.message); }
 ok(playerErrors === 0, 'player com relíquias/fome atualiza sem erro');
+
+// v3 — tiro à distância (atira enquanto se move) + dash
+let shootErrors = 0;
+try {
+  // cria um monstro para o tiro mirar
+  const target = new Monster('lobo', MONSTERS.lobo, player.x + 30, player.y, 1);
+  world.monsters = [target];
+  player.shootCooldown = 0;
+  const shot = player.tryShoot(world);
+  ok(shot === true, 'tryShoot dispara (v3)');
+  ok(world.projectiles.length > 0, 'projétil do jogador é criado (v3)');
+  ok(world.projectiles[0].fromPlayer === true, 'projétil marcado como do jogador (v3)');
+  // o projétil deve ferir o monstro
+  const hpBefore = target.hp;
+  for (let i = 0; i < 30 && world.projectiles.length; i++) {
+    for (const pr of world.projectiles) pr.update(0.016, player, world);
+  }
+  ok(target.hp < hpBefore || !target.alive, 'projétil do jogador fere monstro (v3)');
+  // dash
+  player.dashCd = 0;
+  const dashed = player.tryDash(world);
+  ok(dashed === true, 'tryDash executa o dash (v3)');
+  ok(player.dashTimer > 0, 'dash ativa o timer de invulnerabilidade (v3)');
+  // cooldown do dash
+  ok(player.tryDash(world) === false, 'dash não repete durante cooldown (v3)');
+} catch (e) { shootErrors++; console.log('  ✗ v3 combate', e.message); }
+ok(shootErrors === 0, 'combate v3 (tiro + dash) sem erro');
 
 // sprites
 let spriteErrors = 0;
