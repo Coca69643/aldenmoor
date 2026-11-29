@@ -7,7 +7,7 @@ import { VW, VH, state } from './core.js';
 import * as SFX from './audio.js';
 import { SplashScreen } from './screens.js';
 
-class Game {
+export class Game {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
     this.ctx = this.canvas.getContext('2d');

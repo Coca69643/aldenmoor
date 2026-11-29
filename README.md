@@ -1,4 +1,4 @@
-# Aldenmoor: A Caçada (v2)
+# Aldenmoor: A Caçada (v3)
 
 RPG de **caça a monstros** 2D, pixel-art, **100% offline / single-player**, pensado
 do zero para **dispositivos móveis em landscape**.
@@ -19,6 +19,21 @@ um mesmo loop central — **caça → saque → craft → caçar mais forte**:
 Referências de tendência: *Lucky Hunter* (deckbuilder + roguelike + merge), *Monster
 Fantasy* / *Monster Hunter Outlanders* (MH + base-building), *Slay the Spire* / *Balatro*
 (relics/jokers, mapa com ramificações, telegrafe de intenção).
+
+## Novidades da v3 (combate reformulado + UI)
+
+- **Combate move-and-shoot (reformulado)**: o caçador empunha um **arco**. O botão
+  **TIRO** (segure) dispara contra o monstro mais próximo — você pode **atirar enquanto
+  se move**, recuando e kiting. O botão **ESQ** faz um **dash** rápido com invulnerabilidade.
+  Projéteis do caçador ferem monstros; projéteis de monstros ferem o caçador.
+- **Combo de acertos**: acertar em sequência acumula um contador de combo no HUD.
+- **Menu principal horizontal**: logo à esquerda, estatísticas (ouro, abates, melhor,
+  conquistas) e botões essenciais à direita — **Caçar, Como Jogar, Conquistas** e
+  toggles de áudio + reset. Nada empilhado.
+- **Escolhas de mapa diferenciadas**: cada nó (Combate, Elite, Boutique, Descanso,
+  Santuário) tem **ícone, cor e descrição próprios** — não são todos iguais.
+- **Cenário enriquecido**: camadas de profundidade/parallax no fundo, textura do chão,
+  bordas da arena e sombras.
 
 ## Novidades da v2 (baseadas em pesquisa)
 
@@ -44,9 +59,11 @@ Fantasy* / *Monster Hunter Outlanders* (MH + base-building), *Slay the Spire* / 
 ## Controles (mobile landscape)
 
 - **Esquerda:** joystick para mover.
-- **Direita:** botão **ATACAR** (segure para atacar em sequência) + cartões de habilidade.
+- **Direita:** botão **TIRO** (segure para disparar com o arco — atire enquanto se move)
+  e botão **ESQ** (dash com invulnerabilidade) + cartões de habilidade.
 - **Canto superior direito:** botão **🧪** para usar poção.
-- Rotaione o dispositivo para landscape (em portrait aparece um aviso).
+- **Orientação travada em landscape** no APK (o jogo fica cravado em landscape; em
+  portrait na web aparece apenas um aviso sutil, não bloqueia).
 
 ## APK Android (via GitHub Actions) — ✅ verificado
 
@@ -57,9 +74,12 @@ O jogo web é empacotado em um APK Android usando **Capacitor**. Um workflow
 - Usa **Node 22** + **Java 21** + Android SDK (cmdline-tools, platform-35, build-tools 35).
   - Capacitor 8 exige Node **≥22** e, com o AGP 8.13, Java **21** (source release 21).
 - Montagem: monta `www/` (webDir) com os assets web → `npx cap add android` →
-  `npx cap sync android` → `./gradlew assembleDebug` (com retentativas para o
+  `npx cap sync android` → **trava a orientação em landscape** no `AndroidManifest.xml` →
+  `./gradlew assembleDebug` (com retentativas para o
   Maven Central, que pode responder 429).
 - O APK (**`aldenmoor-debug.apk`**) é anexado aos **Artifacts** da execução.
+- O APK **fica travado em landscape** (`android:screenOrientation="landscape"`) — o jogo
+  não roda em portrait, não mostra aviso de rotação.
 
 > **Verificado:** o workflow já construiu o APK com sucesso no GitHub Actions
 > (run `46291433794`, ~2 min), e o artifact foi anexado.
@@ -117,10 +137,11 @@ sw.js / manifest.json      Service Worker offline / PWA installable
 
 ## Validação
 
-- **43 testes lógicos** passando (`npm test`): biomas, relíquias, instalações, mapa,
-  eventos, upgrade/merge de cartas, conquistas, todos os monstros/cartas/sprites.
-- **Simulação DOM completa com jsdom** rodando sem erros de runtime (splash → acampamento
-  → caçada → mapa → combate → cartas/poção).
+- **51 testes lógicos** passando (`npm test`): biomas, relíquias, instalações, mapa,
+  eventos, upgrade/merge de cartas, conquistas, todos os monstros/cartas/sprites, **combate
+  v3 (tiro à distância + dash)**.
+- **Simulação DOM completa com jsdom** rodando sem erros de runtime (menu → acampamento
+  → caçada → combate com TIRO/ESQ → mapa → cartas/poção → conquistas → ajuda).
 - Todos os arquivos servem HTTP 200.
 
 ## Regenerar ícones
