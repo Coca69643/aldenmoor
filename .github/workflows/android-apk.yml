@@ -14,6 +14,9 @@ jobs:
   build-apk:
     name: Gerar APK (debug)
     runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
     # Variáveis de ambiente do Android SDK definidas em todo o job (evita
     # depender do arquivo GITHUB_ENV, que pode falhar com "process file command 'env'").
     env:
@@ -52,7 +55,24 @@ jobs:
         run: npm ci
 
       - name: Adicionar plataforma Android (Capacitor)
-        run: npx cap add android
+        shell: bash
+        run: |
+          set -o pipefail
+          npx cap add android 2>&1 | tee /tmp/cap-add.log
+
+      - name: Post log do cap no PR (se falhar)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf 'CAP ADD LOG:\n```\n' > /tmp/capbody.txt
+          cat /tmp/cap-add.log >> /tmp/capbody.txt
+          printf '\n```\n' >> /tmp/capbody.txt
+          PR_NUM=$(gh pr list --repo Coca69643/aldenmoor --head "${{ github.head_ref }}" --json number --jq '.[0].number' 2>/dev/null || true)
+          if [ -z "$PR_NUM" ]; then PR_NUM=3; fi
+          gh api -X POST "repos/Coca69643/aldenmoor/issues/$PR_NUM/comments" \
+            -F body="$(cat /tmp/capbody.txt)"
+        continue-on-error: true
 
       - name: Sincronizar assets web para o APK
         run: npx cap sync android
