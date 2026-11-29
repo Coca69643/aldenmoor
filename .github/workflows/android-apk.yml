@@ -14,6 +14,9 @@ jobs:
   build-apk:
     name: Gerar APK (debug)
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     # Variáveis de ambiente do Android SDK definidas em todo o job (evita
     # depender do arquivo GITHUB_ENV, que pode falhar com "process file command 'env'").
     env:
@@ -56,24 +59,18 @@ jobs:
           set -o pipefail
           npx cap add android 2>&1 | tee /tmp/cap-add.log
 
-      - name: Upload log de erro (se falhar)
+      - name: Post log do cap no commit (se falhar)
         if: failure()
-        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          {
-            echo "### LOG: cap add android"
-            echo '```'
-            cat /tmp/cap-add.log
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'CAP ADD LOG:\n```\n' > /tmp/capbody.txt
+          cat /tmp/cap-add.log >> /tmp/capbody.txt
+          printf '\n```\n' >> /tmp/capbody.txt
+          gh api repos/Coca69643/aldenmoor/comments \
+            -F commit_sha=${{ github.sha }} \
+            -F body@/tmp/capbody.txt
         continue-on-error: true
-      - name: Upload artifact de log (se falhar)
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: cap-add-error-log
-          path: /tmp/cap-add.log
-          if-no-files-found: ignore
 
       - name: Sincronizar assets web para o APK
         run: npx cap sync android
