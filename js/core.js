@@ -65,6 +65,28 @@ export const BIOMES = [
   { id: 'pântano',   name: 'Pântano Viscoso',   palette: { sky: '#1a2426', ground: '#243028', accent: '#3a5240', fog: '#22302a' },  monsters: ['sapo', 'sanguisuga', 'verme'], boss: 'granota' },
   { id: 'caverna',   name: 'Caverna de Cristal',palette: { sky: '#1a1626', ground: '#2a2438', accent: '#4a3a66', fog: '#241e34' },  monsters: ['morcego', 'golem', 'aranha'],  boss: 'golemRei' },
   { id: 'abismo',    name: 'Abismo de Aldenmoor',palette:{ sky: '#241420', ground: '#3a1e2c', accent: '#6a2e44', fog: '#2e1828' },   monsters: ['loboInfernal', 'arauta', 'sombra'], boss: 'dragão' },
+  { id: 'ruinas',    name: 'Ruínas de Aldenmoor',palette:{ sky: '#2a1c28', ground: '#3a2a3c', accent: '#7a4a6a', fog: '#2e2030' },   monsters: ['garra', 'fantasma', 'hiena'],  boss: 'dragãoAncião' },
+];
+
+// Mecânica de sobrevivência: fome do caçador (0..100)
+export const SURVIVAL = {
+  hungerDecay: 1.2,     // fome diminui por segundo em combate
+  hungerThreshold: 30,  // abaixo disso: regen de PV/estamina e força ficam reduzidas
+  hungerPenalty: 0.5,   // multiplicador de dano quando fome baixa
+  eatMeatHeal: 8,       // PV restaurados ao comer carne
+  eatMeatHunger: 35,   // fome restaurada ao comer carne
+};
+
+// Conquistas (meta-progressão)
+export const ACHIEVEMENTS = [
+  { id: 'first_blood',  name: 'Primeiro Sangue',   desc: 'Derrote seu primeiro monstro.' },
+  { id: 'first_boss',   name: 'Derrubador de Chefes', desc: 'Derrote um chefe de bioma.' },
+  { id: 'slayer_100',   name: 'Caçador Piedoso',   desc: 'Acúmule 100 abates.' },
+  { id: 'relic_collect',name: 'Relíquias Antigas', desc: 'Colete 5 relíquias.' },
+  { id: 'run_victory',  name: 'Caçada Perfeita',   desc: 'Conclua uma caçada sem morrer.' },
+  { id: 'elite_slayer', name: 'Caçador de Elites', desc: 'Derrote um monstro de elite.' },
+  { id: 'deck_master',  name: 'Mestre do Baralho', desc: 'Ter um baralho com 8 cartas.' },
+  { id: 'ancient_dragon',name: 'Dragão Ancião',    desc: 'Derrote o Dragão Ancião de Aldenmoor.' },
 ];
 
 // ---------- Persistência (meta-progressão entre runs) ----------
@@ -79,11 +101,23 @@ const DEFAULT_SAVE = {
     velocidade: 0, // + velocidade
     regen: 0,    // regeneração de HP
   },
-  bestRun: 0,     // melhor fase alcançada
+  // v2: instalações do acampamento (base-building, estilo MH Outlanders)
+  facilities: {
+    forja: 0,     // +% dano permanente por nível
+    alquimia: 0,  // poções curam mais / regeneração
+    cozinha: 0,   // fome decresce mais devagar
+    fortaleza: 0, // + PV máximo permanente por nível
+  },
+  // v2: conquistas
+  achievements: {},        // id -> true (desbloqueado)
+  relicsDiscovered: [],    // relíquias já vistas (para oferecer nas escolhas)
+  bestRun: 0,     // melhor pontuação de caçada
   totalKills: 0,
   runsWon: 0,
+  eliteKills: 0,
+  relicCount: 0,
   settings: { sfx: true, music: true },
-  version: 1,
+  version: 2,
 };
 
 export const state = {
@@ -101,8 +135,11 @@ export function loadSave() {
     return Object.assign(structuredClone(DEFAULT_SAVE), data, {
       materials: Object.assign(structuredClone(DEFAULT_SAVE.materials), data.materials || {}),
       upgrades: Object.assign(structuredClone(DEFAULT_SAVE.upgrades), data.upgrades || {}),
+      facilities: Object.assign(structuredClone(DEFAULT_SAVE.facilities), data.facilities || {}),
       unlockedCards: data.unlockedCards || DEFAULT_SAVE.unlockedCards,
       ownedCards: data.ownedCards || {},
+      achievements: data.achievements || {},
+      relicsDiscovered: data.relicsDiscovered || [],
       settings: Object.assign({ sfx: true, music: true }, data.settings || {}),
     });
   } catch (e) {

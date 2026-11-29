@@ -1,0 +1,79 @@
+name: Build APK
+
+# Gera um APK Android do jogo web (Capacitor) em todo push e manualmente.
+on:
+  push:
+    branches: [ main, "arena/**" ]
+  workflow_dispatch:
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Gerar APK (debug)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        env:
+          ANDROID_SDK_ROOT: ${{ github.workspace }}/android-sdk
+          ANDROID_HOME: ${{ github.workspace }}/android-sdk
+        run: |
+          mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
+          # ferramentas de linha de comando do Android SDK
+          CMDLINE_URL="https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+          curl -sSL "$CMDLINE_URL" -o /tmp/cmdtools.zip
+          unzip -q /tmp/cmdtools.zip -d "$ANDROID_SDK_ROOT/cmdline-tools"
+          mv "$ANDROID_SDK_ROOT/cmdline-tools/cmdline-tools" "$ANDROID_SDK_ROOT/cmdline-tools/latest"
+          export PATH="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          # aceita licenças e instala componentes mínimos
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin" >> $GITHUB_ENV
+          echo "$ANDROID_SDK_ROOT/platform-tools" >> $GITHUB_ENV
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Adicionar plataforma Android (Capacitor)
+        run: npx cap add android
+
+      - name: Sincronizar assets web para o APK
+        run: npx cap sync android
+
+      - name: Montar APK (Gradle)
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Localizar e upload do APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aldenmoor-debug.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Summary
+        run: |
+          echo "## ✅ APK gerado" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "O arquivo **aldenmoor-debug.apk** foi anexado aos artifacts dessa execução." >> $GITHUB_STEP_SUMMARY
+          echo "Baixe e instale no dispositivo (permitir install de fontes desconhecidas)." >> $GITHUB_STEP_SUMMARY

@@ -1,0 +1,25 @@
+# Arquivos que NÃO fazem parte do app web e não devem ir para o APK.
+# O Capacitor copia o webDir (.) respeitando este ignore.
+
+# dependências / build
+node_modules/
+package.json
+package-lock.json
+
+# ferramentas de dev / teste
+tools/
+
+# CI / controle de git
+.github/
+.git/
+.gitignore
+
+# config do capacitor
+capacitor.config.ts
+.capacitorignore
+
+# docs
+*.md
+
+# headers de deploy estático
+_headers
