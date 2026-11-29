@@ -1,0 +1,8 @@
+{
+  "appId": "com.aldenmoor.cacada",
+  "appName": "Aldenmoor",
+  "webDir": ".",
+  "androidScheme": "https",
+  "backgroundColor": "#0a0806",
+  "bundledWebRuntime": false
+}
