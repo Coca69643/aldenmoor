@@ -58,11 +58,22 @@ jobs:
 
       - name: Upload log de erro (se falhar)
         if: failure()
+        shell: bash
+        run: |
+          {
+            echo "### LOG: cap add android"
+            echo '```'
+            cat /tmp/cap-add.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        continue-on-error: true
+      - name: Upload artifact de log (se falhar)
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: cap-add-error-log
           path: /tmp/cap-add.log
-          if-no-files-found: error
+          if-no-files-found: ignore
 
       - name: Sincronizar assets web para o APK
         run: npx cap sync android
