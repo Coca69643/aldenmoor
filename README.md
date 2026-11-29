@@ -1,35 +1,45 @@
-# Aldenmoor: A Caçada
+# Aldenmoor: A Caçada (v2)
 
 RPG de **caça a monstros** 2D, pixel-art, **100% offline / single-player**, pensado
 do zero para **dispositivos móveis em landscape**.
 
 ## A fusão de gêneros (a proposta)
 
-O jogo combina **4 gêneros** que, pela tendência atual de *genre-blending*, compartilham
+O jogo combina **5 camadas** que, pela tendência atual de *genre-blending*, compartilham
 um mesmo loop central — **caça → saque → craft → caçar mais forte**:
 
-| Gênero | Como aparece no jogo |
+| Gênero / Camada | Como aparece no jogo |
 |---|---|
-| **Monster Hunter** | Caça monstros, colete materiais (osso, pelo, essência, cristal, carne, medo), fabrique equipamento e derrote chefes. |
-| **Roguelike** | Runs procedurais, morte permanente *dentro* da caçada, ondas com escalação, progressão entre runs. |
-| **Deckbuilding** | Após cada onda, escolha **1 carta** de habilidade para o seu baralho (estilo *Slay the Spire*). |
-| **Sobrevivência / Crafting** | Acampamento entre runs: use materiais + ouro para upgrades permanentes, poções e desbloqueio de cartas. |
+| **Monster Hunter** | Caça monstros, colete materiais (osso, pelo, essência, cristal, carne, medo), crafte equipamento e derrote chefes. |
+| **Roguelike** | Mapa com ramificações, morte permanente *dentro* da caçada, progressão entre runs. |
+| **Deckbuilding** | Cartas de habilidade, draft entre combates, **upgrade e merge** de cartas. |
+| **Relíquias** | Artefatos passivos que mudam as regras da run (estilo *Slay the Spire* / *Balatro* Jokers). |
+| **Sobrevivência** | Fome do caçador, acampamento com **instalações** (base-building, estilo *Monster Hunter Outlanders*). |
 
-Referências de tendência: *Lucky Hunter* (deckbuilder + roguelike + RPG), *Monster Fantasy*
-(MH + life-sim), *Slay the Spire / Balatro* (deckbuilding roguelike no mobile).
+Referências de tendência: *Lucky Hunter* (deckbuilder + roguelike + merge), *Monster
+Fantasy* / *Monster Hunter Outlanders* (MH + base-building), *Slay the Spire* / *Balatro*
+(relics/jokers, mapa com ramificações, telegrafe de intenção).
 
-## Mecânicas principais
+## Novidades da v2 (baseadas em pesquisa)
 
-- **Combate em tempo real** com joystick virtual, ataque básico e **cartas de habilidade**
-  (cada uma com recarregamento).
-- **Sistema de atordoamento** estilo Monster Hunter: golpes contínuos acumulam medidor e
-  deixam o monstro atordoado, rendendo janela de livre ataque.
-- **4 biomas** com paletas, monstros e **chefes** próprios (Floresta, Pântano, Caverna, Abismo).
-- **Deckbuilding**: monte seu baralho durante a run; cartas se combinam (dano em área,
-  cura, escudo, lifesteal, velocidade, etc.).
-- **Crafting e progressão permanente** salvas em `localStorage` (offline).
-- **Áudio procedural** (Web Audio): SFX e chiptune, sem nenhum arquivo externo.
-- **Arte pixel 100% procedural**: todos os sprites são desenhados em canvas, sem imagens.
+- **Relíquias (13)**: artefatos passivos que alteram as regras da run — dano, velocidade,
+  escudo, lifesteal, **Eco** (repete cartas), **Espinhos**, **Carga Estática**, sorte, etc.
+  Colhidas em **elites** (garantida), **chefes** e **santuários**.
+- **Mapa com ramificações** (estilo Slay the Spire): após cada combate, escolha o próximo
+  nó entre **Combate**, **Elite**, **Boutique**, **Descanso** e **Santuário**, rumo ao chefe.
+- **Eventos**: Boutique (compra/remove cartas, poções), Descanso (cura ou **upgrade de
+  carta**), Santuário (evento aleatório: relíquia, ouro, cura, bênção ou maldição).
+- **Upgrade e merge de cartas**: level +1 (mais dano) no Descanso; junte cópias idênticas
+  para level up (estilo Balatro/Lucky Hunter).
+- **Telegrafe de intenção dos monstros**: ▼ ataque, ● tiro, ◀▶ carga — planeje os golpes.
+- **Sobrevivência (fome)**: a fome diminui na caçada; abaixo do limiar o dano cai pela
+  metade. Coma **carne** para restaurar fome e PV. Relíquias e a Cozinha ajudam.
+- **5 biomas** + **super-chefe**: Floresta, Pântano, Caverna, Abismo e **Ruínas de
+  Aldenmoor** (chefe: **Dragão Ancião**). Monstros de elite em todo bioma.
+- **Acampamento com instalações**: Forja (+dano), Fortaleza (+vida), Cozinha (fome),
+  Alquimia (poções/regen) — progressão permanente.
+- **Conquistas (8)** e modo **Caçada Sem Fim** (endless com escalação).
+- **20+ cartas**, mais monstros, áudio e arte pixel 100% procedurais.
 
 ## Controles (mobile landscape)
 
@@ -38,48 +48,89 @@ Referências de tendência: *Lucky Hunter* (deckbuilder + roguelike + RPG), *Mon
 - **Canto superior direito:** botão **🧪** para usar poção.
 - Rotaione o dispositivo para landscape (em portrait aparece um aviso).
 
-## Arquitetura
+## APK Android (via GitHub Actions) — ✅ verificado
 
-100% vanilla JS (ES modules) + Canvas, sem dependências de rede.
+O jogo web é empacotado em um APK Android usando **Capacitor**. Um workflow
+(`.github/workflows/android-apk.yml`) constrói o APK automaticamente:
 
+- Trigger: push para `main`/`arena/**` ou execução manual (**Settings → Actions → Run workflow**).
+- Usa **Node 22** + **Java 21** + Android SDK (cmdline-tools, platform-35, build-tools 35).
+  - Capacitor 8 exige Node **≥22** e, com o AGP 8.13, Java **21** (source release 21).
+- Montagem: monta `www/` (webDir) com os assets web → `npx cap add android` →
+  `npx cap sync android` → `./gradlew assembleDebug` (com retentativas para o
+  Maven Central, que pode responder 429).
+- O APK (**`aldenmoor-debug.apk`**) é anexado aos **Artifacts** da execução.
+
+> **Verificado:** o workflow já construiu o APK com sucesso no GitHub Actions
+> (run `46291433794`, ~2 min), e o artifact foi anexado.
+
+**Para construir localmente** (precisa de Node 22, Java 21 + Android SDK):
+
+```bash
+npm install
+mkdir -p www && cp -r index.html css js icons manifest.json sw.js _headers www/
+npx cap add android
+npx cap sync android
+cd android && ./gradlew assembleDebug
+# APK em: android/app/build/outputs/apk/debug/app-debug.apk
 ```
-index.html          App shell: canvas + overlay de UI + aviso de rotação
-css/style.css       UI, HUD, controles, telas (mobile landscape)
-js/core.js          Constantes, RNG, utilitários, persistência (meta-progressão)
-js/sprites.js       Arte pixel procedural (caçador, monstros, itens, efeitos)
-js/audio.js         Áudio procedural (SFX + chiptune) via Web Audio
-js/input.js         Joystick virtual fixo + estado de botões
-js/entities.js      Player, Monster (IA + atordoamento), Projétil, Item, Partícula
-js/systems.js       Cartas (deckbuilding), crafting, definições de monstros, geração de ondas
-js/screens.js       Telas: Splash, Acampamento, Caçada, Draft, Game Over, Ajuda
-js/game.js          Entry point: loop, canvas, gestão de telas, ajuste de tela
-icons/              Ícones (SVG + PNG gerados por tools/make-icons.js)
-tools/make-icons.js Gerador de ícones PNG (encoder PNG mínimo, sem dependências)
-sw.js               Service Worker para modo offline
-manifest.json       Manifest PWA (installable, landscape)
-```
 
-## Como rodar
+O APK é 100% offline: os assets do jogo são empacotados dentro do arquivo.
 
-É um PWA estático. Qualquer servidor HTTP simples serve:
+## Como rodar (web)
+
+PWA estático. Qualquer servidor HTTP simples serve:
 
 ```bash
 python3 -m http.server 8080
 # ou
-npx serve .
+npm run serve
 ```
 
-Abra o endereço no navegador do celular (em landscape) ou na desktop. O jogo funciona
-totalmente offline após o primeiro carregamento (Service Worker).
+Abra no navegador do celular (em landscape) ou na desktop. Funciona totalmente offline
+após o primeiro carregamento (Service Worker).
+
+## Arquitetura
+
+100% vanilla JS (ES modules) + Canvas, sem dependências de rede no app.
+
+```
+index.html                 App shell: canvas + overlay + aviso de rotação
+css/style.css              UI, HUD, controles, telas (mobile landscape)
+js/core.js                 Constantes, RNG, biomas, conquistas, persistência
+js/sprites.js              Arte pixel procedural (caçador, monstros, itens, efeitos)
+js/audio.js                Áudio procedural (SFX + chiptune) via Web Audio
+js/input.js                Joystick virtual fixo + botões
+js/entities.js             Player (relíquias/fome), Monster (IA + intenção + atordoamento), Projétil, Item, Partícula
+js/systems.js              Cartas, relíquias-relacionadas, instalações, eventos, mapa, monstros, crafting
+js/relics.js               Relíquias (artefatos passivos)
+js/screens.js              Splash, Acampamento, Caçada (mapa+eventos+relíquias), Game Over, Ajuda
+js/game.js                 Entry point: loop, canvas, gestão de telas
+icons/                     Ícones (SVG + PNG gerados por tools/make-icons.js)
+tools/make-icons.js        Gerador de ícones PNG (encoder PNG mínimo)
+tools/smoke.mjs            Testes lógicos (smoke)
+capacitor.config.json      Config do Capacitor (APK)
+.capacitorignore           Arquivos excluídos do APK
+.github/workflows/android-apk.yml   Workflow do GitHub Actions (monta o APK)
+sw.js / manifest.json      Service Worker offline / PWA installable
+```
+
+## Validação
+
+- **43 testes lógicos** passando (`npm test`): biomas, relíquias, instalações, mapa,
+  eventos, upgrade/merge de cartas, conquistas, todos os monstros/cartas/sprites.
+- **Simulação DOM completa com jsdom** rodando sem erros de runtime (splash → acampamento
+  → caçada → mapa → combate → cartas/poção).
+- Todos os arquivos servem HTTP 200.
 
 ## Regenerar ícones
 
 ```bash
-node tools/make-icons.js
+npm run icons
 ```
 
 ## Progressão
 
-Tudo (ouro, materiais, cartas desbloqueadas, upgrades, recordes) é salvo localmente em
-`localStorage` sob a chave `aldenmoor.caçada.save.v1`. Não há nenhuma chave de API,
-login ou conexão de rede — o jogo é estritamente single-player e offline.
+Tudo (ouro, materiais, cartas, instalações, relíquias descobertas, conquistas, recordes)
+é salvo localmente em `localStorage`. Não há API, login ou rede — estritamente
+single-player e offline.

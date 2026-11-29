@@ -16,6 +16,7 @@ const ASSETS = [
   '/js/input.js',
   '/js/entities.js',
   '/js/systems.js',
+  '/js/relics.js',
   '/js/screens.js',
   '/js/game.js',
   '/icons/icon.svg',

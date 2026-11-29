@@ -14,19 +14,43 @@ import { drawHunter, drawMonster, drawItem, drawFloat, drawParticle, shadow } fr
 export class Player {
   constructor(meta, run) {
     const up = meta.upgrades;
+    const fac = meta.facilities || {};
     this.x = VW / 2;
     this.y = VH / 2;
     this.r = 5;
     this.facing = 1;
-    this.maxHp = 100 + up.vida * 25;
+    // bônus permanentes: upgrades + instalações do acampamento (forja/fortaleza)
+    const forjaDano = (fac.forja || 0) * 0.10;
+    const fortalezaHp = (fac.fortaleza || 0) * 20;
+    this.maxHp = 100 + up.vida * 25 + fortalezaHp;
     this.hp = this.maxHp;
     this.speed = 78 + up.velocidade * 10;       // px/s
-    this.dmgMul = 1 + up.dano * 0.12;            // +% dano
-    this.regen = up.regen * 0.8;                 // hp/s
+    this.dmgMul = 1 + up.dano * 0.12 + forjaDano; // +% dano
+    this.regen = up.regen * 0.8 + (fac.alquimia || 0) * 0.3; // hp/s
+    this.potionHeal = 45 + (fac.alquimia || 0) * 10; // poções curam mais
+    this.hungerDecay = 1.2 - (fac.cozinha || 0) * 0.25; // fome decresce mais devaga
     this.stamina = 100;
     this.maxStamina = 100;
+    // fome (sobrevivência): 0..100
+    this.hunger = 100;
     // buffs temporários de cartões
     this.buffs = { dmg: 0, speed: 0, lifesteal: 0, shield: 0 };
+    // campos de relíquias (aplicados ao coletar)
+    this.relicDmg = 0;
+    this.relicSpeed = 0;
+    this.relicMaxHp = 0;
+    this.relicRegen = 0;
+    this.relicLifesteal = 0;
+    this.relicEcho = false;
+    this.relicEchoCount = 0;
+    this.relicVuln = false;
+    this.relicLuck = false;
+    this.relicNoHunger = false;
+    this.relicThorns = false;
+    this.relicStatic = false;
+    this.relicGold = false;
+    this.relicShield = false;
+    this.relics = []; // ids das relíquias da run
     // estado de ataque
     this.atkTimer = 0;       // progresso do golpe (0..1)
     this.atkCooldown = 0;
@@ -41,14 +65,25 @@ export class Player {
     this.alive = true;
   }
 
-  get dmg() { return 10 * this.dmgMul * (1 + this.buffs.dmg); }
+  get dmg() {
+    const base = 10 * this.dmgMul * (1 + this.buffs.dmg + this.relicDmg);
+    return this._hungry ? base * 0.5 : base; // fome baixa reduz a força
+  }
+  get speedTotal() { return this.speed * (1 + this.buffs.speed + this.relicSpeed); }
 
   update(dt, input, world) {
     if (!this.alive) return;
 
-    // regeneração
-    if (this.regen > 0 && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + this.regen * dt);
+    // regeneração (base + relíquias)
+    const totalRegen = this.regen + this.relicRegen;
+    if (totalRegen > 0 && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + totalRegen * dt);
     if (this.buffs.shield > 0) this.buffs.shield = Math.max(0, this.buffs.shield - dt);
+
+    // fome (sobrevivência): decresce em combate; abaixo do limiar penaliza
+    if (!this.relicNoHunger) {
+      this.hunger = Math.max(0, this.hunger - this.hungerDecay * dt);
+    }
+    this._hungry = this.hunger < 30;
 
     // movimento via joystick
     const v = input.getVector();
@@ -57,7 +92,7 @@ export class Player {
       const len = Math.hypot(mx, my) || 1;
       mx /= len; my /= len;
       this.facing = mx >= 0 ? 1 : -1;
-      const sp = this.speed * (1 + this.buffs.speed);
+      const sp = this.speedTotal;
       this.x += mx * sp * dt;
       this.y += my * sp * dt;
       this.walkPhase += dt * 10;
@@ -120,13 +155,23 @@ export class Player {
       if (this.buffs.shield < 0) { /* respaldo consumido */ }
       return;
     }
-    this.hp -= amount;
+    let finalDmg = amount;
+    if (this.relicVuln) finalDmg = amount * 1.3; // Canhão de Vidro
+    this.hp -= finalDmg;
     this.hurtFlash = 1;
     this.invuln = 0.4;
     const dir = this.x > fromX ? 1 : -1;
     this.x = clamp(this.x + dir * 6, ARENA.x + this.r, ARENA.x + ARENA.w - this.r);
-    world.float(this.x, this.y - 8, '-' + Math.round(amount), '#ff5a4a');
+    world.float(this.x, this.y - 8, '-' + Math.round(finalDmg), '#ff5a4a');
     world.sfx('hurt');
+    // Espinhos: ao ser ferido, fere os monstros ao redor
+    if (this.relicThorns) {
+      for (const m of world.monsters) {
+        if (m.alive && dist(m.x, m.y, this.x, this.y) < 40) {
+          m.takeDamage(this.dmg * 0.5, m.x > this.x ? 1 : -1, world, this);
+        }
+      }
+    }
     if (this.hp <= 0) {
       this.hp = 0;
       this.alive = false;
@@ -179,6 +224,9 @@ export class Monster {
     this.chargeVx = 0; this.chargeVy = 0;
     this.t = 0;
     this.scale = scale;
+    // telegrafe de intencao (deckbuilder): o que o monstro fara a seguir
+    this.intent = 'move';   // 'melee' | 'ranged' | 'charge' | 'move'
+    this.intentTimer = 0;
   }
 
   update(dt, player, world) {
@@ -198,6 +246,17 @@ export class Monster {
 
     const d = dist(this.x, this.y, player.x, player.y);
     this.facing = player.x > this.x ? 1 : -1;
+
+    // calcula o telegrafe de intencao (o que fara a seguir)
+    if (this.stunned > 0) {
+      this.intent = 'move';
+    } else if (this.ai === 'ranged') {
+      this.intent = (this.atkCooldown <= 0 && d < 130) ? 'ranged' : 'move';
+    } else if (this.ai === 'charge') {
+      this.intent = (this.atkTimer > 0 || (this.atkCooldown <= 0 && d < 110 && d > 24)) ? 'charge' : 'move';
+    } else {
+      this.intent = (this.atkCooldown <= 0 && d < this.r + player.r + 8) ? 'melee' : 'move';
+    }
 
     switch (this.ai) {
       case 'chase': {
@@ -307,6 +366,15 @@ export class Monster {
       this.staggerMeter = 0;
       world.sfx('stagger');
       world.float(this.x, this.y - this.r - 8, 'ATORDOU!', '#7fd0ff');
+      // Carga Estatica: ao atordoar, fere os monstros ao redor
+      if (attacker && attacker.relicStatic) {
+        for (const m of world.monsters) {
+          if (m.alive && m !== this && dist(m.x, m.y, this.x, this.y) < 38) {
+            m.takeDamage(attacker.dmg * 0.4, m.x > this.x ? 1 : -1, world, attacker);
+          }
+        }
+        world.spawnBurst(this.x, this.y, '#7fd0ff', 10);
+      }
     }
     if (this.hp <= 0) {
       this.hp = 0;
@@ -339,6 +407,37 @@ export class Monster {
       ctx.fillRect(this.x - this.r, this.y - this.r - 12, this.r * 2, 2);
       ctx.fillRect(this.x - this.r, this.y - this.r - 12, this.r * 2 * (this.atkTimer / 0.6), 2);
     }
+    // telegrafe de intencao (deckbuilder)
+    this.drawIntent(ctx);
+  }
+
+  drawIntent(ctx) {
+    const y = this.y - this.r - 15;
+    const c = this.intent === 'melee' ? '#ff5a4a'
+      : this.intent === 'ranged' ? '#ffcc33'
+      : this.intent === 'charge' ? '#ff3a3a'
+      : 'rgba(154,128,96,.6)';
+    if (this.intent === 'melee') {
+      // triangulo vermelho aponta para o cacador
+      const dir = this.facing;
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.moveTo(this.x, y - 3);
+      ctx.lineTo(this.x - dir * 3, y + 2);
+      ctx.lineTo(this.x + dir * 3, y + 2);
+      ctx.closePath();
+      ctx.fill();
+    } else if (this.intent === 'ranged') {
+      ctx.fillStyle = c;
+      ctx.fillRect(this.x - 2, y - 2, 4, 4);
+      ctx.fillStyle = 'rgba(0,0,0,.5)';
+      ctx.fillRect(this.x - 1, y - 1, 2, 2);
+    } else if (this.intent === 'charge') {
+      ctx.fillStyle = c;
+      ctx.fillRect(this.x - 4, y - 1, 8, 2);
+      ctx.fillRect(this.x - 2, y - 3, 4, 2);
+    }
+    // 'move': ponto discreto cinza (sem desenho extra)
   }
 }
 

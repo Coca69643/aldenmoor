@@ -357,6 +357,71 @@ export function drawMonster(ctx, x, y, type, opts = {}) {
       px(ctx, ox - 4, oy, dark); px(ctx, ox + 3, oy, dark);
       break;
     }
+    case 'garra': {
+      const body = flash || '#7a4a2a', dark = flash || '#4a2a18';
+      // corpo alongado de raptor
+      for (let i = 0; i < 9; i++) px(ctx, ox - 4 + i, oy - 5, body);
+      for (let i = 0; i < 8; i++) px(ctx, ox - 4 + i, oy - 4, dark);
+      for (let i = 0; i < 7; i++) px(ctx, ox - 4 + i, oy - 3, body);
+      const hx = ox + (f > 0 ? 5 : -5);
+      px(ctx, hx, oy - 5, body); px(ctx, hx + f, oy - 5, dark);
+      px(ctx, hx, oy - 4, body); px(ctx, hx + f, oy - 4, dark);
+      px(ctx, hx, oy - 6, '#e8d8b0'); // crista
+      px(ctx, hx, oy - 5, '#ffdd33'); px(ctx, hx + f, oy - 5, '#ffdd33');
+      const p = Math.sin((opts.t || 0) * 8) * 1;
+      px(ctx, ox - 3, oy, dark); px(ctx, ox + 2, oy, dark);
+      px(ctx, ox - 5, oy - 4, dark);
+      break;
+    }
+    case 'fantasma': {
+      const body = flash || '#a8c8e0', dark = flash || '#6a8aa8';
+      for (let i = 0; i < 7; i++) {
+        const yy = oy - 6 + i + Math.round(Math.sin((opts.t || 0) * 3 + i) * 1);
+        const ww = i < 6 ? 6 : 5;
+        for (let j = 0; j < ww; j++) px(ctx, ox - 3 + j, yy, body);
+      }
+      // olhos vazados
+      px(ctx, ox - 2, oy - 4, '#0a1420'); px(ctx, ox + 1, oy - 4, '#0a1420');
+      px(ctx, ox - 2, oy - 3, '#0a1420'); px(ctx, ox + 1, oy - 3, '#0a1420');
+      break;
+    }
+    case 'hiena': {
+      const body = flash || '#8a7a5a', dark = flash || '#5a4a30';
+      for (let i = 0; i < 10; i++) px(ctx, ox - 5 + i, oy - 5, body);
+      for (let i = 0; i < 9; i++) px(ctx, ox - 5 + i, oy - 4, dark);
+      for (let i = 0; i < 8; i++) px(ctx, ox - 5 + i, oy - 3, body);
+      const hx = ox + (f > 0 ? 5 : -5);
+      px(ctx, hx, oy - 5, body); px(ctx, hx + f, oy - 5, body);
+      px(ctx, hx, oy - 4, dark); px(ctx, hx + f, oy - 4, dark);
+      px(ctx, hx, oy - 6, dark); px(ctx, hx + f, oy - 6, dark);
+      px(ctx, hx, oy - 5, '#ffcc33'); px(ctx, hx + f, oy - 5, '#ffcc33');
+      const p = Math.sin((opts.t || 0) * 8) * 1;
+      px(ctx, ox - 4, oy, dark); px(ctx, ox + 3, oy, dark);
+      px(ctx, ox - 5, oy - 4, dark);
+      break;
+    }
+    case 'dragãoAncião': {
+      const body = flash || '#9a2a2a', dark = flash || '#5a1414', escamas = flash || '#c04030';
+      const wing = flash || '#3a0a0a';
+      for (let i = 0; i < 18; i++) px(ctx, ox - 9 + i, oy - 9, body);
+      for (let i = 0; i < 18; i++) px(ctx, ox - 9 + i, oy - 8, body);
+      for (let i = 0; i < 17; i++) px(ctx, ox - 9 + i, oy - 7, escamas);
+      for (let i = 0; i < 16; i++) px(ctx, ox - 8 + i, oy - 6, dark);
+      for (let i = 0; i < 14; i++) px(ctx, ox - 7 + i, oy - 5, escamas);
+      for (let i = 0; i < 12; i++) px(ctx, ox - 6 + i, oy - 4, dark);
+      // cabeça
+      for (let i = 0; i < 7; i++) px(ctx, ox + (f > 0 ? 9 : -15) + i, oy - 9, body);
+      px(ctx, ox + (f > 0 ? 9 : -15), oy - 8, dark);
+      px(ctx, ox + (f > 0 ? 10 : -16), oy - 11, '#e8c890');
+      px(ctx, ox + (f > 0 ? 13 : -19), oy - 11, '#e8c890');
+      px(ctx, ox + (f > 0 ? 11 : -17), oy - 9, '#ffdd00');
+      px(ctx, ox + (f > 0 ? 12 : -18), oy - 9, '#ffdd00');
+      const flap = Math.sin((opts.t || 0) * 3) * 2;
+      for (let i = 0; i < 7; i++) px(ctx, ox - 10 - i, oy - 9 + Math.round(flap * (i / 7)), wing);
+      for (let i = 0; i < 7; i++) px(ctx, ox + 9 + i, oy - 9 + Math.round(flap * (i / 7)), wing);
+      px(ctx, ox - 5, oy, dark); px(ctx, ox + 4, oy, dark);
+      break;
+    }
     default: {
       // genérico: bloco blob
       for (let i = 0; i < 6; i++) px(ctx, ox - 3 + i, oy - 4, flash || '#888');

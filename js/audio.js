@@ -87,6 +87,13 @@ export const sfx = {
   lose()    { [440, 349, 261, 196].forEach((f, i) => setTimeout(() => tone(f, 0.22, 'sawtooth', 0.4), i * 140)); },
   click()   { tone(660, 0.05, 'square', 0.3); },
   craft()   { tone(440, 0.08, 'square', 0.35); setTimeout(() => tone(660, 0.1, 'square', 0.35), 70); setTimeout(() => tone(880, 0.12, 'square', 0.35), 140); },
+  shop()    { tone(523, 0.07, 'triangle', 0.35); setTimeout(() => tone(659, 0.09, 'triangle', 0.35), 60); },
+  rest()    { tone(392, 0.12, 'sine', 0.4, 523); setTimeout(() => tone(523, 0.18, 'sine', 0.4, 659), 100); },
+  relic()   { [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.14, 'triangle', 0.45), i * 90)); },
+  achievement() { [659, 784, 988, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'square', 0.4), i * 110)); },
+  map()     { tone(440, 0.08, 'square', 0.3); setTimeout(() => tone(587, 0.1, 'square', 0.3), 70); },
+  merge()   { tone(784, 0.08, 'square', 0.4); setTimeout(() => tone(1047, 0.12, 'square', 0.4), 70); setTimeout(() => tone(1319, 0.14, 'square', 0.4), 140); },
+  event()   { tone(587, 0.1, 'triangle', 0.35); setTimeout(() => tone(784, 0.12, 'triangle', 0.35), 80); },
 };
 
 // ---------- MÚSICA (chiptune loop simples) ----------
