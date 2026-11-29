@@ -51,7 +51,18 @@ jobs:
         run: npm ci
 
       - name: Adicionar plataforma Android (Capacitor)
-        run: npx cap add android
+        shell: bash
+        run: |
+          set -o pipefail
+          npx cap add android 2>&1 | tee /tmp/cap-add.log
+
+      - name: Upload log de erro (se falhar)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cap-add-error-log
+          path: /tmp/cap-add.log
+          if-no-files-found: error
 
       - name: Sincronizar assets web para o APK
         run: npx cap sync android
