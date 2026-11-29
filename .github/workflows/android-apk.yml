@@ -6,9 +6,12 @@ on:
     branches: [ main, "arena/**" ]
   workflow_dispatch:
 
+# v3: NÃO cancela runs em andamento. Cancelar o run anterior era causar
+# cancelamentos acidentals quando um novo build era disparado — o APK
+# nunca chegava ao fim. Agora runs enfileiras e cada um conclui.
 concurrency:
   group: apk-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-apk:
