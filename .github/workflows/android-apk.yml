@@ -67,7 +67,7 @@ jobs:
           printf 'CAP ADD LOG:\n```\n' > /tmp/capbody.txt
           cat /tmp/cap-add.log >> /tmp/capbody.txt
           printf '\n```\n' >> /tmp/capbody.txt
-          gh api repos/Coca69643/aldenmoor/comments \
+          gh api -X POST repos/Coca69643/aldenmoor/comments \
             -F commit_sha=${{ github.sha }} \
             -F body@/tmp/capbody.txt
         continue-on-error: true
