@@ -48,20 +48,27 @@ Fantasy* / *Monster Hunter Outlanders* (MH + base-building), *Slay the Spire* / 
 - **Canto superior direito:** botão **🧪** para usar poção.
 - Rotaione o dispositivo para landscape (em portrait aparece um aviso).
 
-## APK Android (via GitHub Actions)
+## APK Android (via GitHub Actions) — ✅ verificado
 
 O jogo web é empacotado em um APK Android usando **Capacitor**. Um workflow
 (`.github/workflows/android-apk.yml`) constrói o APK automaticamente:
 
 - Trigger: push para `main`/`arena/**` ou execução manual (**Settings → Actions → Run workflow**).
-- Usa Java 17 + Android SDK (cmdline-tools), `npx cap add android`, `cap sync` e
-  `./gradlew assembleDebug`.
-- O APK (`aldenmoor-debug.apk`) é anexado aos **Artifacts** da execução.
+- Usa **Node 22** + **Java 21** + Android SDK (cmdline-tools, platform-35, build-tools 35).
+  - Capacitor 8 exige Node **≥22** e, com o AGP 8.13, Java **21** (source release 21).
+- Montagem: monta `www/` (webDir) com os assets web → `npx cap add android` →
+  `npx cap sync android` → `./gradlew assembleDebug` (com retentativas para o
+  Maven Central, que pode responder 429).
+- O APK (**`aldenmoor-debug.apk`**) é anexado aos **Artifacts** da execução.
 
-**Para construir localmente** (precisa de Java 17 + Android SDK):
+> **Verificado:** o workflow já construiu o APK com sucesso no GitHub Actions
+> (run `46291433794`, ~2 min), e o artifact foi anexado.
+
+**Para construir localmente** (precisa de Node 22, Java 21 + Android SDK):
 
 ```bash
 npm install
+mkdir -p www && cp -r index.html css js icons manifest.json sw.js _headers www/
 npx cap add android
 npx cap sync android
 cd android && ./gradlew assembleDebug
@@ -102,7 +109,7 @@ js/game.js                 Entry point: loop, canvas, gestão de telas
 icons/                     Ícones (SVG + PNG gerados por tools/make-icons.js)
 tools/make-icons.js        Gerador de ícones PNG (encoder PNG mínimo)
 tools/smoke.mjs            Testes lógicos (smoke)
-capacitor.config.ts        Config do Capacitor (APK)
+capacitor.config.json      Config do Capacitor (APK)
 .capacitorignore           Arquivos excluídos do APK
 .github/workflows/android-apk.yml   Workflow do GitHub Actions (monta o APK)
 sw.js / manifest.json      Service Worker offline / PWA installable
