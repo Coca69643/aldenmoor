@@ -1,4 +1,11 @@
 /*
-  Cross-Origin-Opener-Policy: same-origin
-  Cross-Origin-Embedder-Policy: require-corp
-  Cross-Origin-Resource-Policy: cross-origin
+  /sw.js
+  Cache-Control: no-cache
+
+/*
+  /manifest.json
+  Cache-Control: no-cache
+
+/*
+  /icons/*
+  Cache-Control: max-age=3600

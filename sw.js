@@ -1,66 +1,74 @@
-// Service Worker — Terras de Aldenmoor
-// Versão do cache — atualize ao modificar o jogo
-const CACHE_NAME = 'aldenmoor-v1';
+// ============================================================
+//  Aldenmoor: A Caçada — Service Worker (offline)
+//  Pré-cacheia o app shell. O jogo é 100% local, sem dependências
+//  de rede, então funciona totalmente offline após o primeiro carregamento.
+// ============================================================
+const CACHE_NAME = 'aldenmoor-caçada-v1';
 
-const ASSETS_TO_CACHE = [
+const ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/icons/icon-192x192.png',
-  '/icons/icon-512x512.png',
-  // Three.js e NippleJS serão cacheados na primeira visita
-  'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/nipplejs/0.10.1/nipplejs.min.js',
-  // Google Fonts
-  'https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;900&family=Crimson+Pro:ital,wght@0,300;0,400;1,300;1,400&display=swap'
+  '/css/style.css',
+  '/js/core.js',
+  '/js/sprites.js',
+  '/js/audio.js',
+  '/js/input.js',
+  '/js/entities.js',
+  '/js/systems.js',
+  '/js/screens.js',
+  '/js/game.js',
+  '/icons/icon.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
 ];
 
-// Install — cacheia assets essenciais
-self.addEventListener('install', event => {
+self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => {
-      return Promise.allSettled(
-        ASSETS_TO_CACHE.map(url =>
-          cache.add(url).catch(() => console.log('Cache skip:', url))
-        )
-      );
-    }).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then((cache) => Promise.allSettled(ASSETS.map((url) => cache.add(url).catch(() => {}))))
+      .then(() => self.skipWaiting())
   );
 });
 
-// Activate — remove caches antigos
-self.addEventListener('activate', event => {
+self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
-// Fetch — serve do cache, fallback para rede
-self.addEventListener('fetch', event => {
-  // Não intercepta requisições da API Anthropic ou WebLLM
-  const url = event.request.url;
-  if (url.includes('anthropic.com') || url.includes('mlc.ai') || url.includes('huggingface')) {
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  // só atende requisições mesma-origem do jogo
+  if (url.origin !== self.location.origin) return;
+
+  // documentos: rede primeiro (atualizações), com fallback offline
+  if (event.request.destination === 'document') {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put('/index.html', clone));
+          return res;
+        })
+        .catch(() => caches.match('/index.html'))
+    );
     return;
   }
 
+  // assets: cache primeiro, rede em background
   event.respondWith(
-    caches.match(event.request).then(cached => {
+    caches.match(event.request).then((cached) => {
       if (cached) return cached;
-      return fetch(event.request).then(response => {
-        // Cacheia novas respostas de CDNs
-        if (response.ok && (url.includes('cdnjs') || url.includes('googleapis'))) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+      return fetch(event.request).then((res) => {
+        if (res.ok) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
         }
-        return response;
-      }).catch(() => {
-        // Offline fallback
-        if (event.request.destination === 'document') {
-          return caches.match('/index.html');
-        }
-      });
+        return res;
+      }).catch(() => cached);
     })
   );
 });

@@ -1,0 +1,11 @@
+{
+  "name": "aldenmoor-a-cacada",
+  "version": "1.0.0",
+  "description": "RPG de caça a monstros 2D pixel-art, offline, para mobile landscape. Monster Hunter × Roguelike × Deckbuilding × Sobrevivência.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "serve": "python3 -m http.server 8080",
+    "icons": "node tools/make-icons.js"
+  }
+}
