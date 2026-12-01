@@ -223,6 +223,8 @@ export class Player {
     if (this.buffs.shield > 0) {
       this.buffs.shield -= amount;
       if (this.buffs.shield < 0) { /* respaldo consumido */ }
+      // v4 — escudo absorve: efeito sutil de impacto
+      if (world.shake) world.shake(0.18);
       return;
     }
     let finalDmg = amount;
@@ -230,6 +232,9 @@ export class Player {
     this.hp -= finalDmg;
     this.hurtFlash = 1;
     this.invuln = 0.4;
+    // v4 — JUICE de dano: shake + flash vermelho
+    if (world.shake) world.shake(0.4);
+    if (world.flash) world.flash('#ff2a2a', 0.3);
     const dir = this.x > fromX ? 1 : -1;
     this.x = clamp(this.x + dir * 6, ARENA.x + this.r, ARENA.x + ARENA.w - this.r);
     world.float(this.x, this.y - 8, '-' + Math.round(finalDmg), '#ff5a4a');
@@ -423,6 +428,9 @@ export class Monster {
     if (!this.alive) return;
     this.hp -= amount;
     this.hurtFlash = 1;
+    // v4 — JUICE de hit: hit-stop curto + shake leve + flash no monstro
+    if (world.hitStop) world.hitStop(0.035);
+    if (world.shake) world.shake(0.16);
     this.staggerMeter += amount;
     // arrasto leve
     this.x += dir * 2;

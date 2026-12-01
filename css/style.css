@@ -25,17 +25,25 @@ html,body{width:100%;height:100%;height:100dvh;overflow:hidden;
 #ui-root{position:absolute;inset:0;pointer-events:none;z-index:10;overflow:hidden;}
 #ui-root > *{pointer-events:auto;}
 
-/* ---------- aviso de rotação ----------
-   v3: o APK trava a orientação em landscape (manifest). Na web, em portrait
-   mostramos um aviso sutil, mas o jogo continua centrado — não bloqueia. */
-#rotate-warning{display:none;position:fixed;inset:0;z-index:9999;background:rgba(6,4,2,.92);
-  align-items:center;justify-content:center;text-align:center;color:var(--gold);}
-#rotate-warning .rw-inner{padding:30px;}
-.rw-icon{font-size:56px;animation:rot 2s ease-in-out infinite;}
-.rw-text{font-size:15px;letter-spacing:2px;margin-top:14px;line-height:1.5;font-weight:bold;}
+/* ---------- aviso de rotação (v4 — NAO bloqueia) ----------
+   O APK trava a orientação em landscape (manifest + Capacitor), então abre
+   em landscape desde o primeiro frame. Na web, em portrait, o jogo continua
+   renderizando em letterbox; só mostramos um pill discreto no fundo, que não
+   cobre a tela e não atrapalha — elimina o "atrito" de um aviso cheio. */
+#rotate-warning{display:none;position:fixed;left:50%;bottom:calc(var(--sb) + 12px);
+  transform:translateX(-50%);z-index:9999;max-width:90vw;
+  padding:9px 18px;border-radius:999px;
+  background:rgba(6,4,2,.78);border:1px solid rgba(201,168,76,.45);
+  color:var(--gold);font-size:12px;letter-spacing:1.5px;font-weight:bold;
+  text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.5);
+  backdrop-filter:blur(4px);pointer-events:none;
+  animation:rwPulse 2.2s ease-in-out infinite;}
+.rw-inner{display:flex;align-items:center;gap:8px;white-space:nowrap;}
+.rw-icon{font-size:16px;display:inline-block;animation:rot 2s ease-in-out infinite;}
 @keyframes rot{0%,100%{transform:rotate(-90deg);}50%{transform:rotate(0deg);}}
+@keyframes rwPulse{0%,100%{opacity:.72;}50%{opacity:1;}}
 @media (orientation:portrait){
-  #rotate-warning{display:flex;}
+  #rotate-warning{display:block;}
 }
 
 /* ============================================================

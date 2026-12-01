@@ -19,6 +19,18 @@ export class Game {
     this.lastTime = 0;
     this.paused = false;
 
+    // ============ GAME FEEL / JUICE (v4) ============
+    // Sistema central de feedback sensorial: screen shake, hit-stop
+    // (freeze frame) e slow-motion. Os screens chamam shake()/hitStop()/
+    // slowMotion() e o loop aplica os efeitos no dt e na renderização.
+    this.shakeAmount = 0;       // 0..1 (soma de impactos, decai)
+    this.shakeOffset = { x: 0, y: 0 };
+    this.hitStopTimer = 0;      // segundos de freeze frame restante
+    this.slowScale = 1;         // multiplicador de dt (1 = normal)
+    this.slowTimer = 0;         // tempo restante do slow-motion
+    this.flashColor = null;     // flash de tela (cor) a desenhar
+    this.flashAlpha = 0;
+
     this.resize();
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 200));
@@ -50,6 +62,26 @@ export class Game {
     this.canvas.height = VH;
   }
 
+  // ============ API DE JUICE ============
+  // Screen shake: amplitude 0..1, soma e decai suavemente.
+  shake(amount) {
+    this.shakeAmount = Math.min(1.4, this.shakeAmount + amount);
+  }
+  // Hit-stop: freeze frame de `sec` segundos no impacto (2-4 frames = 30-65ms).
+  hitStop(sec) {
+    this.hitStopTimer = Math.max(this.hitStopTimer, sec);
+  }
+  // Slow-motion: temporal de `scale` por `sec` segundos, depois volta a 1.
+  slowMotion(scale, sec) {
+    this.slowScale = scale;
+    this.slowTimer = Math.max(this.slowTimer, sec);
+  }
+  // Flash de tela (ex: branco em hit, vermelho em dano).
+  flash(color, alpha = 0.5) {
+    this.flashColor = color;
+    this.flashAlpha = alpha;
+  }
+
   goto(screen) {
     if (this.current && this.current.exit) this.current.exit();
     this.current = screen;
@@ -59,14 +91,51 @@ export class Game {
   loop(now) {
     let dt = (now - this.lastTime) / 1000;
     this.lastTime = now;
+
+    // --- atualiza juice ---
+    // hit-stop: enquanto ativo, não atualiza a simulação (freeze frame)
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer -= dt;
+      dt = 0;
+    }
+    // slow-motion: reduz o dt
+    if (this.slowTimer > 0) {
+      this.slowTimer -= dt;
+      if (this.slowTimer <= 0) this.slowScale = 1;
+    }
+    dt = dt * this.slowScale;
     if (dt > 0.05) dt = 0.05; // evita grandes saltos
+
+    // screen shake: offset aleatório decrescente
+    if (this.shakeAmount > 0) {
+      this.shakeAmount = Math.max(0, this.shakeAmount - dt * 3.2);
+      const mag = this.shakeAmount * 7; // amplitude máxima em px
+      this.shakeOffset.x = (Math.random() * 2 - 1) * mag;
+      this.shakeOffset.y = (Math.random() * 2 - 1) * mag;
+    } else {
+      this.shakeOffset.x = 0;
+      this.shakeOffset.y = 0;
+    }
+    // flash decai
+    if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - dt * 4);
+
     if (!this.paused && this.current) {
       if (this.current.update) this.current.update(dt);
-      // limpa e renderiza o mundo (apenas telas com render)
-      this.ctx.clearRect(0, 0, VW, VH);
+      // limpa e renderiza o mundo com o offset de shake
+      this.ctx.save();
+      this.ctx.translate(this.shakeOffset.x, this.shakeOffset.y);
+      this.ctx.clearRect(-4, -4, VW + 8, VH + 8);
       this.ctx.fillStyle = '#000';
-      this.ctx.fillRect(0, 0, VW, VH);
+      this.ctx.fillRect(-4, -4, VW + 8, VH + 8);
       if (this.current.render) this.current.render(this.ctx);
+      this.ctx.restore();
+      // flash de tela (por cima do shake)
+      if (this.flashAlpha > 0 && this.flashColor) {
+        this.ctx.fillStyle = this.flashColor;
+        this.ctx.globalAlpha = this.flashAlpha;
+        this.ctx.fillRect(0, 0, VW, VH);
+        this.ctx.globalAlpha = 1;
+      }
     }
     requestAnimationFrame((t) => this.loop(t));
   }

@@ -410,6 +410,7 @@ export class HuntScreen {
 
   // ---------- mundo helpers ----------
   get world() {
+    const g = this.game;
     return {
       monsters: this.monsters,
       sfx: (n) => { if (SFX.sfx[n]) SFX.sfx[n](); },
@@ -420,6 +421,11 @@ export class HuntScreen {
       spawnProjectile: (x, y, vx, vy, dmg, color, owner, fromPlayer) => this.projectiles.push(new Projectile(x, y, vx, vy, dmg, color, owner, fromPlayer)),
       collect: (p, player) => this.collect(p, player),
       onMonsterKilled: (m, attacker) => this.onMonsterKilled(m, attacker),
+      // v4 — JUICE: encaminha para o Game (shake / hit-stop / slow-motion / flash)
+      shake: (a) => g.shake(a),
+      hitStop: (s) => g.hitStop(s),
+      slowMotion: (sc, sec) => g.slowMotion(sc, sec),
+      flash: (c, a) => g.flash(c, a),
     };
   }
 
@@ -508,7 +514,12 @@ export class HuntScreen {
     if (m.elite) { this.run.elitesKilled++; state.meta.eliteKills++; }
     if (m.type === 'dragãoAncião') this._killedBossAncient = true;
     SFX.sfx.kill();
-    this.spawnBurst(m.x, m.y, m.def.color, 16);
+    // v4 — JUICE de morte: slow-motion + shake forte + flash + partículas
+    const big = m.def.boss ? 1.0 : 0.45;
+    this.game.slowMotion(0.35, 0.35);
+    this.game.shake(big);
+    this.game.flash('#ffffff', 0.25);
+    this.spawnBurst(m.x, m.y, m.def.color, m.def.boss ? 32 : 16);
     const drops = m.def.drops;
     const multiplier = this.player.relicLuck ? 2 : 1;
     for (const [kind, qty] of Object.entries(drops)) {
