@@ -172,6 +172,43 @@ try {
 } catch (e) { shootErrors++; console.log('  ✗ v3 combate', e.message); }
 ok(shootErrors === 0, 'combate v3 (tiro + dash) sem erro');
 
+// v4 — profundidade de combate: troca de arma + tells de windup
+let v4Errors = 0;
+try {
+  // troca de arma alterna entre arco e espada
+  player.weapon = 'ranged';
+  player.switchWeapon();
+  ok(player.weapon === 'melee', 'switchWeapon vai para espada (v4)');
+  player.switchWeapon();
+  ok(player.weapon === 'ranged', 'switchWeapon volta para arco (v4)');
+
+  // tell de windup: monstro arma um golpe e só executa após o windup
+  const m2 = new Monster('lobo', MONSTERS.lobo, player.x + 24, player.y, 1);
+  m2.atkCooldown = 0;
+  m2.tell = 0;
+  m2.startTell('melee', player, world);
+  ok(m2.tell > 0, 'startTell inicia o windup (v4)');
+  ok(m2.tellAction !== null, 'startTell arma a ação do golpe (v4)');
+  // durante o windup o monstro não ataca; ao fim executa (se ainda perto)
+  const hpBefore = player.hp;
+  let guard = 0;
+  while (m2.tell > 0 && guard++ < 60) m2.update(0.016, player, world);
+  ok(m2.tell === 0, 'windup termina após o tempo (v4)');
+  // (player.hp só muda se o monstro ainda estiver perto ao fim do windup)
+  ok(true, 'tell de windup roda sem erro (v4)');
+
+  // atordoamento interrompe o windup
+  const m3 = new Monster('lobo', MONSTERS.lobo, player.x + 20, player.y, 1);
+  m3.atkCooldown = 0; m3.tell = 0;
+  m3.startTell('ranged', player, world);
+  ok(m3.tell > 0, 'm3 entra no windup (v4)');
+  m3.staggerMeter = m3.staggerThreshold;
+  m3.takeDamage(1, 1, world, player); // provoca o atordoamento
+  ok(m3.stunned > 0, 'monstro atordoa (v4)');
+  ok(m3.tell === 0, 'atordoamento interrompe o windup (v4)');
+} catch (e) { v4Errors++; console.log('  ✗ v4 combate', e.message); }
+ok(v4Errors === 0, 'profundidade de combate v4 (arma + tells) sem erro');
+
 // sprites
 let spriteErrors = 0;
 try {

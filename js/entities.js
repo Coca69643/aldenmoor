@@ -69,6 +69,9 @@ export class Player {
     this.dashCd = 0;
     this.dashVx = 0;
     this.dashVy = 0;
+    // v4 — TROCA DE ARMA: 'ranged' (arco, seguro/controle) ⇄ 'melee' (espada,
+    // dano alto em curta distância). Dá profundidade de combate e estilo.
+    this.weapon = 'ranged';
     this.combo = 0;          // contador de acertos consecutivos
     this.comboTimer = 0;
     this.deck = run.deck;          // instâncias de cartões
@@ -178,6 +181,13 @@ export class Player {
     // efeito visual de sopro na mão
     world.addParticle(this.x + Math.cos(ang) * 8, this.y - 2 + Math.sin(ang) * 8, Math.cos(ang) * 40, Math.sin(ang) * 40, '#ffd840', 0.2, 1);
     return true;
+  }
+
+  // v4 — TROCA DE ARMA: alterna entre Arco (ranged) e Espada (melee).
+  switchWeapon() {
+    this.weapon = this.weapon === 'ranged' ? 'melee' : 'ranged';
+    // efeito leve de confirmação (squash/stretch rápido)
+    return this.weapon;
   }
 
   // v3 — DASH / ESQUIVA: rápido deslocamento com invulnerabilidade.
@@ -303,6 +313,11 @@ export class Monster {
     // telegrafe de intencao (deckbuilder): o que o monstro fara a seguir
     this.intent = 'move';   // 'melee' | 'ranged' | 'charge' | 'move'
     this.intentTimer = 0;
+    // v4 — TELEGRAFE DE WINDUP (Monster Hunter): antes de atacar, o monstro
+    // entra num breve windup (acaba/intensifica) telegrafando o golpe,
+    // dando tempo ao caçador para ler, se posicionar e esquivar/contra-atacar.
+    this.tell = 0;          // tempo restante do windup
+    this.tellAction = null; // ação a executar no fim do windup
   }
 
   update(dt, player, world) {
@@ -319,6 +334,24 @@ export class Monster {
     }
     if (this.atkTimer > 0) this.atkTimer -= dt;
     if (this.atkCooldown > 0) this.atkCooldown -= dt;
+
+    // v4 — TELEGRAFE DE WINDUP: durante o windup, o monstro não se move nem
+    // ataca; apenas telegrafa. Ao fim, executa a ação armada.
+    if (this.tell > 0) {
+      this.tell -= dt;
+      this.facing = player.x > this.x ? 1 : -1;
+      if (this.tell <= 0) {
+        this.tell = 0;
+        const act = this.tellAction;
+        this.tellAction = null;
+        if (act) act();
+      }
+      // limiar da arena (mantém posição durante o telegrafe)
+      this.x = clamp(this.x, ARENA.x + this.r, ARENA.x + ARENA.w - this.r);
+      this.y = clamp(this.y, ARENA.y + this.r + 4, ARENA.y + ARENA.h - this.r);
+      this.bob = this.t * 4;
+      return;
+    }
 
     const d = dist(this.x, this.y, player.x, player.y);
     this.facing = player.x > this.x ? 1 : -1;
@@ -341,7 +374,7 @@ export class Monster {
           this.x += Math.cos(a) * this.speed * dt;
           this.y += Math.sin(a) * this.speed * dt;
         } else if (this.atkCooldown <= 0) {
-          this.meleeAttack(player, world);
+          this.startTell('melee', player, world);
         }
         break;
       }
@@ -357,7 +390,7 @@ export class Monster {
           this.y -= Math.sin(a) * this.speed * 0.8 * dt;
         }
         if (this.atkCooldown <= 0 && d < 130) {
-          this.rangedAttack(player, world);
+          this.startTell('ranged', player, world);
         }
         break;
       }
@@ -390,7 +423,7 @@ export class Monster {
           this.x += Math.cos(a) * this.speed * dt;
           this.y += Math.sin(a) * this.speed * dt;
         } else if (this.atkCooldown <= 0 && d < this.r + player.r + 6) {
-          this.meleeAttack(player, world);
+          this.startTell('melee', player, world);
         } else {
           // perambulação leve
           if (!this._wdir || this._wcd <= 0) {
@@ -408,6 +441,28 @@ export class Monster {
     this.x = clamp(this.x, ARENA.x + this.r, ARENA.x + ARENA.w - this.r);
     this.y = clamp(this.y, ARENA.y + this.r + 4, ARENA.y + ARENA.h - this.r);
     this.bob = this.t * 4;
+  }
+
+  // v4 — TELEGRAFE DE WINDUP: arma um ataque com um brief windup visual.
+  // O monstro para, intensifica (render destaca), e ao fim executa o golpe.
+  // Isso dá profundidade de combate (leitura, posicionamento, esquiva).
+  startTell(kind, player, world) {
+    if (this.tell > 0) return; // já aguardando um telegrafe
+    const tellTime = kind === 'ranged' ? 0.45 : 0.3;
+    this.tell = tellTime;
+    this.atkCooldown = (this.def.atkCd || 1.0) + tellTime;
+    if (kind === 'melee') {
+      this.tellAction = () => {
+        // recalcula distância no momento do golpe (o jogador pode ter se movido)
+        if (dist(this.x, this.y, player.x, player.y) < this.r + player.r + 8) {
+          this.meleeAttack(player, world);
+        } else {
+          this.atkCooldown = 0.4; // errou o alvo: fica exposto um pouco
+        }
+      };
+    } else if (kind === 'ranged') {
+      this.tellAction = () => this.rangedAttack(player, world);
+    }
   }
 
   meleeAttack(player, world) {
@@ -443,6 +498,9 @@ export class Monster {
     if (this.staggerMeter >= this.staggerThreshold && this.stunned <= 0) {
       this.stunned = 1.1;
       this.staggerMeter = 0;
+      // v4 — atordoamento INTERROMPE o windup do monstro (contra-ataque profundo)
+      this.tell = 0;
+      this.tellAction = null;
       world.sfx('stagger');
       world.float(this.x, this.y - this.r - 8, 'ATORDOU!', '#7fd0ff');
       // Carga Estatica: ao atordoar, fere os monstros ao redor
@@ -465,11 +523,30 @@ export class Monster {
   render(ctx, t) {
     if (!this.alive) return;
     shadow(ctx, this.x, this.y + this.r - 1, this.r, 0.3);
+    // v4 — TELEGRAFE DE WINDUP: glow vermelho pulsante + inchado conforme
+    // o windup avança, para o caçador ler o golpe e reagir.
+    if (this.tell > 0) {
+      const prog = 1 - this.tell / (this.tell + 0.0001);
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.4 * prog;
+      ctx.fillStyle = '#ff3a2a';
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.r + 3 + prog * 4, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.5 * prog;
+      ctx.strokeStyle = '#ffd040';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.r + 6 + prog * 6, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
     drawMonster(ctx, this.x, this.y, this.type, {
       facing: this.facing,
       bob: Math.sin(this.bob) * 0.6,
       hurt: this.hurtFlash > 0.4,
       attack: this.atkTimer > 0 ? 0.6 : 0,
+      tell: this.tell > 0 ? (1 - this.tell / 0.45) : 0,
       t: this.t,
     });
     // barra de HP pequena acima (só se danificado)

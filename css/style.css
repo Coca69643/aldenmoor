@@ -207,6 +207,10 @@ html,body{width:100%;height:100%;height:100dvh;overflow:hidden;
   text-shadow:0 1px 2px #000;box-shadow:0 0 14px rgba(127,208,255,.3);user-select:none;}
 .dash-btn:active{background:radial-gradient(circle at 40% 35%,rgba(127,208,255,.6),rgba(127,208,255,.2));transform:scale(.92);}
 .dash-btn.cooling{opacity:.4;}
+/* v4 — botão de troca de arma (Arco ⇄ Espada) */
+.weapon-btn{position:absolute;width:62px;height:62px;border-radius:50%;\n  border:2px solid var(--gold3);background:radial-gradient(circle at 40% 35%,rgba(201,168,76,.28),rgba(6,4,2,.6));\n  color:var(--gold);font-weight:bold;font-size:10px;letter-spacing:.5px;cursor:pointer;\n  touch-action:none;pointer-events:auto;display:flex;align-items:center;justify-content:center;\n  text-shadow:0 1px 2px #000;box-shadow:0 0 14px rgba(201,168,76,.3);user-select:none;\n  transition:transform .08s,background .15s;white-space:nowrap;}
+.weapon-btn:active{background:radial-gradient(circle at 40% 35%,rgba(201,168,76,.6),rgba(201,168,76,.2));transform:scale(.92);}
+.weapon-btn.active{border-color:#ff7a4a;color:#ffb58a;box-shadow:0 0 16px rgba(255,122,74,.5);}
 
 .card-row{position:absolute;bottom:calc(var(--sb) + 8px);right:8px;display:flex;gap:5px;
   flex-wrap:wrap;justify-content:flex-end;max-width:60%;pointer-events:none;}

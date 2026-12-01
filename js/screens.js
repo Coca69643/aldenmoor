@@ -351,6 +351,9 @@ export class HuntScreen {
     this.controls.appendChild(this.attackBtn);
     this.dashBtn = this.makeButton('ESQ', 'dash-btn', 'bottom:118px;right:16px;', false);
     this.controls.appendChild(this.dashBtn);
+    // v4 — TROCA DE ARMA (Arco ⇄ Espada): botão no polegar esquerdo
+    this.weaponBtn = this.makeButton('⚔ ESP', 'weapon-btn', 'bottom:36px;left:120px;', false);
+    this.controls.appendChild(this.weaponBtn);
     this.cardRow = el('div', 'card-row');
     this.controls.appendChild(this.cardRow);
     root.appendChild(this.controls);
@@ -436,9 +439,19 @@ export class HuntScreen {
     // v3 — dash/esquiva (toque único)
     this.dashBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (this.player.alive) this.player.tryDash(this.world); });
 
+    // v4 — troca de arma (Arco ⇄ Espada)
+    this.weaponBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (this.player.alive) this.player.switchWeapon(); this.refreshWeaponBtn(); });
+
     this.potionBtn = this.hud.querySelector('#potion-btn');
     this.potionCountEl = this.hud.querySelector('#potion-count');
     this.potionBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.usePotion(); });
+  }
+
+  // v4 — atualiza o rótulo do botão de troca de arma conforme a arma atual
+  refreshWeaponBtn() {
+    if (!this.weaponBtn) return;
+    this.weaponBtn.textContent = this.player.weapon === 'ranged' ? '⚔ ARCO' : '⚔ ESPADA';
+    this.weaponBtn.classList.toggle('active', this.player.weapon === 'melee');
   }
 
   // ---------- mundo helpers ----------
@@ -614,7 +627,11 @@ export class HuntScreen {
     if (this.player.alive) {
       this.player.update(dt, this.joystick, this.world);
       // v3 — TIRO: segurando o botão, dispara repetidamente (atira enquanto se move)
-      if (this.attackHeld) this.player.tryShoot(this.world);
+      // v4 — TIRO é contextual: Arco = tiro à distância; Espada = golpe
+      if (this.attackHeld) {
+        if (this.player.weapon === 'melee') this.player.tryAttack(this.world);
+        else this.player.tryShoot(this.world);
+      }
       this.player.resolveSwing(this.world);
     }
     for (const m of this.monsters) m.update(dt, this.player, this.world);
@@ -903,6 +920,9 @@ export class HuntScreen {
       if (this.player.dashCd > 0) this.dashBtn.classList.add('cooling');
       else this.dashBtn.classList.remove('cooling');
     }
+
+    // v4 — rótulo da arma atual no botão de troca
+    this.refreshWeaponBtn();
 
     if (this.cardBtns) {
       this.run.deck.forEach((c, i) => {
