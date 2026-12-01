@@ -4,7 +4,7 @@
 //  (mapa com ramificações + eventos + relíquias), Game Over, Ajuda.
 // ============================================================
 
-import { VW, VH, ARENA, BIOMES, state, saveSave, resetSave, rng, rand, randInt, choice, shuffle, clamp, lerp, SURVIVAL, ACHIEVEMENTS } from './core.js';
+import { VW, VH, ARENA, BIOMES, state, saveSave, resetSave, rng, rand, randInt, choice, shuffle, clamp, lerp, SURVIVAL, ACHIEVEMENTS, QUALITY_TIERS, setQualityTier } from './core.js';
 import * as SFX from './audio.js';
 import { createJoystick } from './input.js';
 import { Player, Monster, Projectile, Pickup, Particle, FloatText } from './entities.js';
@@ -21,6 +21,8 @@ function el(tag, cls, style) {
 }
 
 const MATERIAL_LABEL = { osso: '🦴', pelo: '🟤', essência: '💧', cristal: '💎', carne: '🥩', medo: '🔮' };
+// v4 — labels dos tiers de qualidade (entrada → topo de linha)
+const QUALITY_LABEL = { low: 'BAIXA', mid: 'MÉDIA', high: 'ALTA' };
 
 // v4 — helpers de cor para perspectiva atmosférica (desesaturar/clarear
 // camadas distantes misturando com a cor do céu).
@@ -75,6 +77,7 @@ export class SplashScreen {
           <div class="menu-row">
             <button class="menu-toggle" data-act="sfx">EFETOS ${m.settings.sfx ? 'ON' : 'OFF'}</button>
             <button class="menu-toggle" data-act="music">MÚSICA ${m.settings.music ? 'ON' : 'OFF'}</button>
+            <button class="menu-toggle" data-act="quality">QUALIDADE ${QUALITY_LABEL[this.game.quality]}</button>
             <button class="menu-toggle" data-act="reset">RESET</button>
           </div>
         </div>
@@ -95,6 +98,16 @@ export class SplashScreen {
           m.settings.music = !m.settings.music;
           if (m.settings.music) SFX.startMusic(); else SFX.stopMusic();
           saveSave(); this.enter();
+        } else if (act === 'quality') {
+          // v4 — cicla o tier de qualidade e aplica ao Game em tempo real
+          const order = ['low', 'mid', 'high'];
+          const cur = this.game.quality;
+          const next = order[(order.indexOf(cur) + 1) % order.length];
+          this.game.quality = next;
+          this.game.qPreset = QUALITY_TIERS[next];
+          setQualityTier(next);
+          SFX.sfx.click();
+          this.enter();
         } else if (act === 'reset') {
           if (confirm('Apagar toda a progressão (ouro, materiais, conquistas)?')) {
             resetSave(); SFX.sfx.hurt(); this.enter();
@@ -295,6 +308,7 @@ export class HuntScreen {
 
   enter() {
     SFX.resumeAudio();
+    this.game.setContextFps('combat'); // combate: 60 FPS
     const m = state.meta;
     this.t = 0;
     this.phase = 'intro';     // intro | map | fight | dead | victory
@@ -323,6 +337,7 @@ export class HuntScreen {
 
     this.player = new Player(m, this.run);
     this.decor = this.makeDecor();
+    this.buildWorld(); // v4 — objeto de mundo estável (sem alocação por frame)
 
     // DOM
     const root = this.game.uiRoot;
@@ -455,18 +470,22 @@ export class HuntScreen {
   }
 
   // ---------- mundo helpers ----------
-  get world() {
+  // v4 — objeto de mundo ESTÁVEL (sem alocação por frame). Antes era um
+  // getter que criava um novo objeto a cada acesso; agora é criado uma vez
+  // em enter() e só o campo `monsters` é atualizado por frame (referência).
+  buildWorld() {
     const g = this.game;
-    return {
+    const self = this;
+    this.world = {
       monsters: this.monsters,
       sfx: (n) => { if (SFX.sfx[n]) SFX.sfx[n](); },
-      float: (x, y, text, color) => this.floats.push(new FloatText(x, y, text, color)),
-      spawnHit: (x, y, color) => this.spawnBurst(x, y, color, 5),
-      spawnBurst: (x, y, color, n) => this.spawnBurst(x, y, color, n),
-      addParticle: (x, y, vx, vy, color, life, size) => this.particles.push(new Particle(x, y, vx, vy, color, life, size)),
-      spawnProjectile: (x, y, vx, vy, dmg, color, owner, fromPlayer) => this.projectiles.push(new Projectile(x, y, vx, vy, dmg, color, owner, fromPlayer)),
-      collect: (p, player) => this.collect(p, player),
-      onMonsterKilled: (m, attacker) => this.onMonsterKilled(m, attacker),
+      float: (x, y, text, color) => self.floats.push(new FloatText(x, y, text, color)),
+      spawnHit: (x, y, color) => self.spawnBurst(x, y, color, 5),
+      spawnBurst: (x, y, color, n) => self.spawnBurst(x, y, color, n),
+      addParticle: (x, y, vx, vy, color, life, size) => self.particles.push(new Particle(x, y, vx, vy, color, life, size)),
+      spawnProjectile: (x, y, vx, vy, dmg, color, owner, fromPlayer) => self.projectiles.push(new Projectile(x, y, vx, vy, dmg, color, owner, fromPlayer)),
+      collect: (p, player) => self.collect(p, player),
+      onMonsterKilled: (m, attacker) => self.onMonsterKilled(m, attacker),
       // v4 — JUICE: encaminha para o Game (shake / hit-stop / slow-motion / flash)
       shake: (a) => g.shake(a),
       hitStop: (s) => g.hitStop(s),
@@ -476,7 +495,10 @@ export class HuntScreen {
   }
 
   spawnBurst(x, y, color, n) {
-    for (let i = 0; i < n; i++) {
+    // v4 — escala pelo tier de qualidade (dispositivos de entrada geram menos)
+    const q = (this.game.qPreset && this.game.qPreset.particles) ? this.game.qPreset.particles : 1;
+    const count = Math.max(1, Math.round(n * q));
+    for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = rand(40, 120);
       this.particles.push(new Particle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, color, rand(0.3, 0.7), 1 + Math.floor(Math.random() * 2)));
@@ -634,6 +656,8 @@ export class HuntScreen {
       }
       this.player.resolveSwing(this.world);
     }
+    // v4 — renova a referência de monstros no world estável (sem alocação)
+    this.world.monsters = this.monsters;
     for (const m of this.monsters) m.update(dt, this.player, this.world);
     for (const p of this.projectiles) p.update(dt, this.player, this.world);
     for (const p of this.pickups) p.update(dt, this.player, this.world);
@@ -1043,7 +1067,11 @@ export class HuntScreen {
     ctx.fillRect(ARENA.x, ARENA.y + ARENA.h - 6, ARENA.w, 6);
 
     // ---------- motes atmosféricos (poeira em suspensão, animados) ----------
-    for (const m of this.decor.motes) {
+    // v4 — escala pelo tier (dispositivos de entrada geram menos motes)
+    const moteScale = (this.game.qPreset && this.game.qPreset.motes) ? this.game.qPreset.motes : 1;
+    const moteStep = Math.max(1, Math.round(1 / moteScale));
+    for (let mi = 0; mi < this.decor.motes.length; mi += moteStep) {
+      const m = this.decor.motes[mi];
       const yy = m.y + Math.sin(t * m.sp * 0.1 + m.ph) * 3;
       ctx.globalAlpha = 0.25 + 0.2 * (0.5 + 0.5 * Math.sin(t * m.sp * 0.15 + m.ph));
       ctx.fillStyle = mixHex(bp.accent, '#ffffff', 0.6);

@@ -1,6 +1,6 @@
 // Smoke test v2: importa os módulos do jogo com stubs de navegador e
 // valida a lógica principal (sem depender de um browser real).
-import { state, BIOMES, MATERIALS, ARENA, VW, VH, SURVIVAL, ACHIEVEMENTS } from '../js/core.js';
+import { state, BIOMES, MATERIALS, ARENA, VW, VH, SURVIVAL, ACHIEVEMENTS, QUALITY_TIERS, detectQuality, getQualityTier, setQualityTier } from '../js/core.js';
 import { CARDS, MONSTERS, CRAFTS, canCraft, doCraft, draftOptions, buildStarterDeck, makeCardInstance, FACILITIES, upgradeFacility, canUpgradeFacility, facilityLevel, generateMap, waveForNode, upgradeCard, mergeCards, checkAchievements } from '../js/systems.js';
 import { RELICS, relicOptions, applyRelic } from '../js/relics.js';
 import { Player, Monster, Projectile, Pickup, Particle, FloatText } from '../js/entities.js';
@@ -208,6 +208,20 @@ try {
   ok(m3.tell === 0, 'atordoamento interrompe o windup (v4)');
 } catch (e) { v4Errors++; console.log('  ✗ v4 combate', e.message); }
 ok(v4Errors === 0, 'profundidade de combate v4 (arma + tells) sem erro');
+
+// v4 — tiers de qualidade (performance por faixa de dispositivo)
+let qErrors = 0;
+try {
+  ok(QUALITY_TIERS.low && QUALITY_TIERS.mid && QUALITY_TIERS.high, 'três tiers de qualidade definidos (v4)');
+  const t = detectQuality();
+  ok(['low', 'mid', 'high'].includes(t), 'detectQuality retorna tier válido (v4): ' + t);
+  // persistência do tier escolhido
+  setQualityTier('high');
+  ok(getQualityTier() === 'high', 'setQualityTier/getQualityTier funcionam (v4)');
+  setQualityTier('mid');
+  ok(QUALITY_TIERS.low.particles < QUALITY_TIERS.high.particles, 'tier low gera menos partículas que high (v4)');
+} catch (e) { qErrors++; console.log('  ✗ v4 qualidade', e.message); }
+ok(qErrors === 0, 'tiers de qualidade v4 sem erro');
 
 // sprites
 let spriteErrors = 0;

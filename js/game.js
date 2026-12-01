@@ -3,7 +3,7 @@
 //  Canvas, loop principal, gestão de telas e ajuste de tela.
 // ============================================================
 
-import { VW, VH, state } from './core.js';
+import { VW, VH, state, getQualityTier, QUALITY_TIERS } from './core.js';
 import * as SFX from './audio.js';
 import { SplashScreen } from './screens.js';
 
@@ -30,6 +30,14 @@ export class Game {
     this.slowTimer = 0;         // tempo restante do slow-motion
     this.flashColor = null;     // flash de tela (cor) a desenhar
     this.flashAlpha = 0;
+
+    // v4 — QUALIDADE / TIERS DE DISPOSITIVO (entrada → topo de linha)
+    // FPS por contexto: 60 em combate, 30 em menus/telas — FPS estável
+    // > FPS alto instável, e reduz o estresse térmico em sessões longas.
+    this.quality = getQualityTier();
+    this.qPreset = QUALITY_TIERS[this.quality];
+    this.targetFps = 60;
+    this.frameAccum = 0;
 
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -81,16 +89,34 @@ export class Game {
     this.flashColor = color;
     this.flashAlpha = alpha;
   }
+  // v4 — define a taxa alvo por contexto: 'combat' (60) ou 'menu' (30).
+  setContextFps(ctx) {
+    this.targetFps = ctx === 'combat' ? 60 : 30;
+  }
 
   goto(screen) {
     if (this.current && this.current.exit) this.current.exit();
     this.current = screen;
+    this.setContextFps('menu'); // telas de menu/hub: 30 FPS
     if (this.current.enter) this.current.enter();
   }
 
   loop(now) {
     let dt = (now - this.lastTime) / 1000;
     this.lastTime = now;
+    if (dt < 0) dt = 0;
+    if (dt > 0.1) dt = 0.1; // evita spiral de morte (troca de aba etc.)
+
+    // v4 — CAP DE FPS POR CONTEXTO: só roda simulação+render quando o
+    // acumulado atinge o intervalo do FPS alvo. FPS estável (60 combate /
+    // 30 menus) > FPS alto instável, e reduz aquecimento em sessões longas.
+    const interval = 1 / this.targetFps;
+    this.frameAccum += dt;
+    if (this.frameAccum < interval) {
+      requestAnimationFrame((t) => this.loop(t));
+      return;
+    }
+    this.frameAccum -= interval;
 
     // --- atualiza juice ---
     // hit-stop: enquanto ativo, não atualiza a simulação (freeze frame)
@@ -109,7 +135,8 @@ export class Game {
     // screen shake: offset aleatório decrescente
     if (this.shakeAmount > 0) {
       this.shakeAmount = Math.max(0, this.shakeAmount - dt * 3.2);
-      const mag = this.shakeAmount * 7; // amplitude máxima em px
+      const shakeScale = (this.qPreset && this.qPreset.shake) ? this.qPreset.shake : 1;
+      const mag = this.shakeAmount * 7 * shakeScale; // amplitude máxima em px
       this.shakeOffset.x = (Math.random() * 2 - 1) * mag;
       this.shakeOffset.y = (Math.random() * 2 - 1) * mag;
     } else {
