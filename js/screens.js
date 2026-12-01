@@ -4,7 +4,7 @@
 //  (mapa com ramificações + eventos + relíquias), Game Over, Ajuda.
 // ============================================================
 
-import { VW, VH, ARENA, BIOMES, state, saveSave, resetSave, rng, rand, randInt, choice, shuffle, clamp, SURVIVAL, ACHIEVEMENTS } from './core.js';
+import { VW, VH, ARENA, BIOMES, state, saveSave, resetSave, rng, rand, randInt, choice, shuffle, clamp, lerp, SURVIVAL, ACHIEVEMENTS, QUALITY_TIERS, setQualityTier } from './core.js';
 import * as SFX from './audio.js';
 import { createJoystick } from './input.js';
 import { Player, Monster, Projectile, Pickup, Particle, FloatText } from './entities.js';
@@ -21,6 +21,23 @@ function el(tag, cls, style) {
 }
 
 const MATERIAL_LABEL = { osso: '🦴', pelo: '🟤', essência: '💧', cristal: '💎', carne: '🥩', medo: '🔮' };
+// v4 — labels dos tiers de qualidade (entrada → topo de linha)
+const QUALITY_LABEL = { low: 'BAIXA', mid: 'MÉDIA', high: 'ALTA' };
+
+// v4 — helpers de cor para perspectiva atmosférica (desesaturar/clarear
+// camadas distantes misturando com a cor do céu).
+function hexToRgb(h) {
+  h = h.replace('#', '');
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+function mixHex(a, b, t) {
+  const A = hexToRgb(a), B = hexToRgb(b);
+  const r = Math.round(lerp(A[0], B[0], t));
+  const g = Math.round(lerp(A[1], B[1], t));
+  const bl = Math.round(lerp(A[2], B[2], t));
+  return 'rgb(' + r + ',' + g + ',' + bl + ')';
+}
 
 // ============================================================
 //  SPLASH / MENU PRINCIPAL
@@ -60,6 +77,7 @@ export class SplashScreen {
           <div class="menu-row">
             <button class="menu-toggle" data-act="sfx">EFETOS ${m.settings.sfx ? 'ON' : 'OFF'}</button>
             <button class="menu-toggle" data-act="music">MÚSICA ${m.settings.music ? 'ON' : 'OFF'}</button>
+            <button class="menu-toggle" data-act="quality">QUALIDADE ${QUALITY_LABEL[this.game.quality]}</button>
             <button class="menu-toggle" data-act="reset">RESET</button>
           </div>
         </div>
@@ -80,6 +98,16 @@ export class SplashScreen {
           m.settings.music = !m.settings.music;
           if (m.settings.music) SFX.startMusic(); else SFX.stopMusic();
           saveSave(); this.enter();
+        } else if (act === 'quality') {
+          // v4 — cicla o tier de qualidade e aplica ao Game em tempo real
+          const order = ['low', 'mid', 'high'];
+          const cur = this.game.quality;
+          const next = order[(order.indexOf(cur) + 1) % order.length];
+          this.game.quality = next;
+          this.game.qPreset = QUALITY_TIERS[next];
+          setQualityTier(next);
+          SFX.sfx.click();
+          this.enter();
         } else if (act === 'reset') {
           if (confirm('Apagar toda a progressão (ouro, materiais, conquistas)?')) {
             resetSave(); SFX.sfx.hurt(); this.enter();
@@ -280,6 +308,7 @@ export class HuntScreen {
 
   enter() {
     SFX.resumeAudio();
+    this.game.setContextFps('combat'); // combate: 60 FPS
     const m = state.meta;
     this.t = 0;
     this.phase = 'intro';     // intro | map | fight | dead | victory
@@ -308,6 +337,7 @@ export class HuntScreen {
 
     this.player = new Player(m, this.run);
     this.decor = this.makeDecor();
+    this.buildWorld(); // v4 — objeto de mundo estável (sem alocação por frame)
 
     // DOM
     const root = this.game.uiRoot;
@@ -336,6 +366,9 @@ export class HuntScreen {
     this.controls.appendChild(this.attackBtn);
     this.dashBtn = this.makeButton('ESQ', 'dash-btn', 'bottom:118px;right:16px;', false);
     this.controls.appendChild(this.dashBtn);
+    // v4 — TROCA DE ARMA (Arco ⇄ Espada): botão no polegar esquerdo
+    this.weaponBtn = this.makeButton('⚔ ESP', 'weapon-btn', 'bottom:36px;left:120px;', false);
+    this.controls.appendChild(this.weaponBtn);
     this.cardRow = el('div', 'card-row');
     this.controls.appendChild(this.cardRow);
     root.appendChild(this.controls);
@@ -364,7 +397,25 @@ export class HuntScreen {
     for (let i = 0; i < 6; i++) {
       far.push({ x: rand(ARENA.x, ARENA.x + ARENA.w), y: rand(ARENA.y - 18, ARENA.y - 4), w: rand(10, 22), h: rand(4, 9) });
     }
-    return { arr, specks, far };
+    // v4 — CUMBRES DE PROFUNDIDADE (parallax atmosférico: 3 camadas)
+    // A camada mais distante é mais clara/desesaturada; a mais próxima é
+    // escura e saturada. Isso confere profundidade sem scroll de câmera.
+    const ridge = (baseY, amp, step) => {
+      const pts = [];
+      for (let x = ARENA.x - 6; x <= ARENA.x + ARENA.w + 6; x += step) {
+        pts.push({ x, y: baseY - r() * amp });
+      }
+      return pts;
+    };
+    const farRidge = ridge(ARENA.y + 2, 16, 16);
+    const midRidge = ridge(ARENA.y + 8, 11, 11);
+    const nearRidge = ridge(ARENA.y + 14, 7, 8);
+    // motes de poeira/partículas atmosféricas (vida no fundo)
+    const motes = [];
+    for (let i = 0; i < 26; i++) {
+      motes.push({ x: rand(ARENA.x, ARENA.x + ARENA.w), y: rand(ARENA.y - 10, ARENA.y + ARENA.h), s: rand(0.4, 1.4), ph: r() * 6.28, sp: rand(4, 14) });
+    }
+    return { arr, specks, far, farRidge, midRidge, nearRidge, motes };
   }
 
   makeButton(label, cls, style, big) {
@@ -403,28 +454,51 @@ export class HuntScreen {
     // v3 — dash/esquiva (toque único)
     this.dashBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (this.player.alive) this.player.tryDash(this.world); });
 
+    // v4 — troca de arma (Arco ⇄ Espada)
+    this.weaponBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (this.player.alive) this.player.switchWeapon(); this.refreshWeaponBtn(); });
+
     this.potionBtn = this.hud.querySelector('#potion-btn');
     this.potionCountEl = this.hud.querySelector('#potion-count');
     this.potionBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.usePotion(); });
   }
 
+  // v4 — atualiza o rótulo do botão de troca de arma conforme a arma atual
+  refreshWeaponBtn() {
+    if (!this.weaponBtn) return;
+    this.weaponBtn.textContent = this.player.weapon === 'ranged' ? '⚔ ARCO' : '⚔ ESPADA';
+    this.weaponBtn.classList.toggle('active', this.player.weapon === 'melee');
+  }
+
   // ---------- mundo helpers ----------
-  get world() {
-    return {
+  // v4 — objeto de mundo ESTÁVEL (sem alocação por frame). Antes era um
+  // getter que criava um novo objeto a cada acesso; agora é criado uma vez
+  // em enter() e só o campo `monsters` é atualizado por frame (referência).
+  buildWorld() {
+    const g = this.game;
+    const self = this;
+    this.world = {
       monsters: this.monsters,
       sfx: (n) => { if (SFX.sfx[n]) SFX.sfx[n](); },
-      float: (x, y, text, color) => this.floats.push(new FloatText(x, y, text, color)),
-      spawnHit: (x, y, color) => this.spawnBurst(x, y, color, 5),
-      spawnBurst: (x, y, color, n) => this.spawnBurst(x, y, color, n),
-      addParticle: (x, y, vx, vy, color, life, size) => this.particles.push(new Particle(x, y, vx, vy, color, life, size)),
-      spawnProjectile: (x, y, vx, vy, dmg, color, owner, fromPlayer) => this.projectiles.push(new Projectile(x, y, vx, vy, dmg, color, owner, fromPlayer)),
-      collect: (p, player) => this.collect(p, player),
-      onMonsterKilled: (m, attacker) => this.onMonsterKilled(m, attacker),
+      float: (x, y, text, color) => self.floats.push(new FloatText(x, y, text, color)),
+      spawnHit: (x, y, color) => self.spawnBurst(x, y, color, 5),
+      spawnBurst: (x, y, color, n) => self.spawnBurst(x, y, color, n),
+      addParticle: (x, y, vx, vy, color, life, size) => self.particles.push(new Particle(x, y, vx, vy, color, life, size)),
+      spawnProjectile: (x, y, vx, vy, dmg, color, owner, fromPlayer) => self.projectiles.push(new Projectile(x, y, vx, vy, dmg, color, owner, fromPlayer)),
+      collect: (p, player) => self.collect(p, player),
+      onMonsterKilled: (m, attacker) => self.onMonsterKilled(m, attacker),
+      // v4 — JUICE: encaminha para o Game (shake / hit-stop / slow-motion / flash)
+      shake: (a) => g.shake(a),
+      hitStop: (s) => g.hitStop(s),
+      slowMotion: (sc, sec) => g.slowMotion(sc, sec),
+      flash: (c, a) => g.flash(c, a),
     };
   }
 
   spawnBurst(x, y, color, n) {
-    for (let i = 0; i < n; i++) {
+    // v4 — escala pelo tier de qualidade (dispositivos de entrada geram menos)
+    const q = (this.game.qPreset && this.game.qPreset.particles) ? this.game.qPreset.particles : 1;
+    const count = Math.max(1, Math.round(n * q));
+    for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = rand(40, 120);
       this.particles.push(new Particle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, color, rand(0.3, 0.7), 1 + Math.floor(Math.random() * 2)));
@@ -508,7 +582,12 @@ export class HuntScreen {
     if (m.elite) { this.run.elitesKilled++; state.meta.eliteKills++; }
     if (m.type === 'dragãoAncião') this._killedBossAncient = true;
     SFX.sfx.kill();
-    this.spawnBurst(m.x, m.y, m.def.color, 16);
+    // v4 — JUICE de morte: slow-motion + shake forte + flash + partículas
+    const big = m.def.boss ? 1.0 : 0.45;
+    this.game.slowMotion(0.35, 0.35);
+    this.game.shake(big);
+    this.game.flash('#ffffff', 0.25);
+    this.spawnBurst(m.x, m.y, m.def.color, m.def.boss ? 32 : 16);
     const drops = m.def.drops;
     const multiplier = this.player.relicLuck ? 2 : 1;
     for (const [kind, qty] of Object.entries(drops)) {
@@ -570,9 +649,15 @@ export class HuntScreen {
     if (this.player.alive) {
       this.player.update(dt, this.joystick, this.world);
       // v3 — TIRO: segurando o botão, dispara repetidamente (atira enquanto se move)
-      if (this.attackHeld) this.player.tryShoot(this.world);
+      // v4 — TIRO é contextual: Arco = tiro à distância; Espada = golpe
+      if (this.attackHeld) {
+        if (this.player.weapon === 'melee') this.player.tryAttack(this.world);
+        else this.player.tryShoot(this.world);
+      }
       this.player.resolveSwing(this.world);
     }
+    // v4 — renova a referência de monstros no world estável (sem alocação)
+    this.world.monsters = this.monsters;
     for (const m of this.monsters) m.update(dt, this.player, this.world);
     for (const p of this.projectiles) p.update(dt, this.player, this.world);
     for (const p of this.pickups) p.update(dt, this.player, this.world);
@@ -860,6 +945,9 @@ export class HuntScreen {
       else this.dashBtn.classList.remove('cooling');
     }
 
+    // v4 — rótulo da arma atual no botão de troca
+    this.refreshWeaponBtn();
+
     if (this.cardBtns) {
       this.run.deck.forEach((c, i) => {
         const cd = this.cardBtns[i].querySelector('.cb-cd');
@@ -894,15 +982,42 @@ export class HuntScreen {
 
   renderBackground(ctx) {
     const bp = this.biome.palette;
-    // céu (com camada de fundo mais escura para profundidade)
+    const t = this.t;
+
+    // ---------- céu (gradiente com neblina atmosférica) ----------
     const sky = ctx.createLinearGradient(0, 0, 0, ARENA.y + ARENA.h);
     sky.addColorStop(0, bp.sky);
-    sky.addColorStop(0.6, bp.fog);
+    sky.addColorStop(0.55, bp.fog);
     sky.addColorStop(1, bp.ground);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, VW, VH);
 
-    // elementos de fundo distantes (parallax leve, fixos)
+    // brilho no horizonte (accent suave — profundidade atmosférica)
+    const glow = ctx.createLinearGradient(0, ARENA.y - 20, 0, ARENA.y + 6);
+    glow.addColorStop(0, 'rgba(0,0,0,0)');
+    glow.addColorStop(1, mixHex(bp.accent, bp.sky, 0.75) + '40');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, ARENA.y - 20, VW, 26);
+
+    // ---------- cumbres de profundidade (parallax atmosférico) ----------
+    // a mais distante = clara/desesaturada (misturada com o céu);
+    // a mais próxima = escura e saturada. Preenche até o fundo.
+    const drawRidge = (pts, color, alpha) => {
+      ctx.fillStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, VH);
+      for (const p of pts) ctx.lineTo(p.x, p.y);
+      ctx.lineTo(pts[pts.length - 1].x, VH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    };
+    drawRidge(this.decor.farRidge, mixHex(bp.fog, bp.sky, 0.72), 0.62);
+    drawRidge(this.decor.midRidge, mixHex(bp.fog, bp.sky, 0.28), 0.82);
+    drawRidge(this.decor.nearRidge, bp.ground, 1);
+
+    // elementos de fundo distantes (parallax)
     ctx.globalAlpha = 0.5;
     for (const d of this.decor.far) {
       ctx.fillStyle = bp.fog;
@@ -910,21 +1025,20 @@ export class HuntScreen {
     }
     ctx.globalAlpha = 1;
 
-    // chão
+    // ---------- chão ----------
     ctx.fillStyle = bp.ground;
     ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
-    // textura do chão: linhas horizontais discretas
+    // gradiente de profundidade no chão (escurece para a frente)
+    const gnd = ctx.createLinearGradient(0, ARENA.y, 0, ARENA.y + ARENA.h);
+    gnd.addColorStop(0, 'rgba(0,0,0,0)');
+    gnd.addColorStop(1, 'rgba(0,0,0,0.28)');
+    ctx.fillStyle = gnd;
+    ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
+    // textura do chão: linhas horizontais discretas (dithering leve)
     ctx.fillStyle = 'rgba(0,0,0,0.10)';
     for (let gy = ARENA.y + 8; gy < ARENA.y + ARENA.h; gy += 14) {
       ctx.fillRect(ARENA.x, gy, ARENA.w, 1);
     }
-    // borda da arena
-    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(ARENA.x + 0.5, ARENA.y + 0.5, ARENA.w - 1, ARENA.h - 1);
-    // brilho interno suave nas bordas
-    ctx.strokeStyle = bp.accent + '33';
-    ctx.strokeRect(ARENA.x + 1.5, ARENA.y + 1.5, ARENA.w - 3, ARENA.h - 3);
 
     for (const s of this.decor.specks) {
       ctx.fillStyle = s.c > 0.5 ? bp.accent : 'rgba(0,0,0,0.25)';
@@ -951,6 +1065,27 @@ export class HuntScreen {
     // sombra no chão sob os elementos
     ctx.fillStyle = 'rgba(0,0,0,0.18)';
     ctx.fillRect(ARENA.x, ARENA.y + ARENA.h - 6, ARENA.w, 6);
+
+    // ---------- motes atmosféricos (poeira em suspensão, animados) ----------
+    // v4 — escala pelo tier (dispositivos de entrada geram menos motes)
+    const moteScale = (this.game.qPreset && this.game.qPreset.motes) ? this.game.qPreset.motes : 1;
+    const moteStep = Math.max(1, Math.round(1 / moteScale));
+    for (let mi = 0; mi < this.decor.motes.length; mi += moteStep) {
+      const m = this.decor.motes[mi];
+      const yy = m.y + Math.sin(t * m.sp * 0.1 + m.ph) * 3;
+      ctx.globalAlpha = 0.25 + 0.2 * (0.5 + 0.5 * Math.sin(t * m.sp * 0.15 + m.ph));
+      ctx.fillStyle = mixHex(bp.accent, '#ffffff', 0.6);
+      ctx.fillRect((m.x + Math.sin(t * m.sp * 0.05 + m.ph) * 2) | 0, yy | 0, m.s, m.s);
+    }
+    ctx.globalAlpha = 1;
+
+    // ---------- borda da arena ----------
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(ARENA.x + 0.5, ARENA.y + 0.5, ARENA.w - 1, ARENA.h - 1);
+    ctx.strokeStyle = bp.accent + '33';
+    ctx.strokeRect(ARENA.x + 1.5, ARENA.y + 1.5, ARENA.w - 3, ARENA.h - 3);
+    // (vignette é aplicada no render(), sobre as entidades — foca o centro)
   }
 }
 

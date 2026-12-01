@@ -46,6 +46,46 @@ export const shuffle = (arr) => {
 };
 export const chance = (p) => rng() < p;
 
+// ---------- v4 — QUALIDADE / TIERS DE DISPOSITIVO (entrada → topo de linha) ----------
+// Presets de qualidade ajustados por faixa de hardware: partículas, shake e
+// motes atmosféricos são escalados. Garante performance estável (30 FPS
+// estável > 60 FPS instável) mesmo em dispositivos de entrada.
+export const QUALITY_TIERS = {
+  low:  { particles: 0.45, shake: 0.5, motes: 0.3,  name: 'Baixa' },
+  mid:  { particles: 1.0,  shake: 1.0, motes: 1.0,  name: 'Média' },
+  high: { particles: 1.7,  shake: 1.3, motes: 1.5,  name: 'Alta' },
+};
+
+// Detecção de faixa de dispositivo (heurística leve, sem APIs de privacidade).
+// deviceMemory/hardwareConcurrency, se disponíveis; senão assume 'mid'.
+export function detectQuality() {
+  try {
+    const mem = (typeof navigator !== 'undefined' && navigator.deviceMemory) ? navigator.deviceMemory : null;
+    const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : null;
+    if (mem != null && mem <= 2) return 'low';
+    if (cores != null && cores <= 4) return 'low';
+    if (mem != null && mem >= 6) return 'high';
+    if (cores != null && cores >= 8) return 'high';
+  } catch (e) { /* ignora */ }
+  return 'mid';
+}
+
+// Obtém o tier ativo (prioriza a escolha do usuário salva; senão auto).
+export function getQualityTier() {
+  try {
+    const saved = (typeof localStorage !== 'undefined') && localStorage.getItem('aldenmoor.quality');
+    if (saved && QUALITY_TIERS[saved]) return saved;
+  } catch (e) { /* ignora */ }
+  return detectQuality();
+}
+export function setQualityTier(tier) {
+  try {
+    if (QUALITY_TIERS[tier] && typeof localStorage !== 'undefined') {
+      localStorage.setItem('aldenmoor.quality', tier);
+    }
+  } catch (e) { /* ignora */ }
+}
+
 // ---------- Constantes do jogo ----------
 export const SAVE_KEY = 'aldenmoor.caçada.save.v1';
 

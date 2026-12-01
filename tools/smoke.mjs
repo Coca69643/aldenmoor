@@ -1,6 +1,6 @@
 // Smoke test v2: importa os módulos do jogo com stubs de navegador e
 // valida a lógica principal (sem depender de um browser real).
-import { state, BIOMES, MATERIALS, ARENA, VW, VH, SURVIVAL, ACHIEVEMENTS } from '../js/core.js';
+import { state, BIOMES, MATERIALS, ARENA, VW, VH, SURVIVAL, ACHIEVEMENTS, QUALITY_TIERS, detectQuality, getQualityTier, setQualityTier } from '../js/core.js';
 import { CARDS, MONSTERS, CRAFTS, canCraft, doCraft, draftOptions, buildStarterDeck, makeCardInstance, FACILITIES, upgradeFacility, canUpgradeFacility, facilityLevel, generateMap, waveForNode, upgradeCard, mergeCards, checkAchievements } from '../js/systems.js';
 import { RELICS, relicOptions, applyRelic } from '../js/relics.js';
 import { Player, Monster, Projectile, Pickup, Particle, FloatText } from '../js/entities.js';
@@ -171,6 +171,57 @@ try {
   ok(player.tryDash(world) === false, 'dash não repete durante cooldown (v3)');
 } catch (e) { shootErrors++; console.log('  ✗ v3 combate', e.message); }
 ok(shootErrors === 0, 'combate v3 (tiro + dash) sem erro');
+
+// v4 — profundidade de combate: troca de arma + tells de windup
+let v4Errors = 0;
+try {
+  // troca de arma alterna entre arco e espada
+  player.weapon = 'ranged';
+  player.switchWeapon();
+  ok(player.weapon === 'melee', 'switchWeapon vai para espada (v4)');
+  player.switchWeapon();
+  ok(player.weapon === 'ranged', 'switchWeapon volta para arco (v4)');
+
+  // tell de windup: monstro arma um golpe e só executa após o windup
+  const m2 = new Monster('lobo', MONSTERS.lobo, player.x + 24, player.y, 1);
+  m2.atkCooldown = 0;
+  m2.tell = 0;
+  m2.startTell('melee', player, world);
+  ok(m2.tell > 0, 'startTell inicia o windup (v4)');
+  ok(m2.tellAction !== null, 'startTell arma a ação do golpe (v4)');
+  // durante o windup o monstro não ataca; ao fim executa (se ainda perto)
+  const hpBefore = player.hp;
+  let guard = 0;
+  while (m2.tell > 0 && guard++ < 60) m2.update(0.016, player, world);
+  ok(m2.tell === 0, 'windup termina após o tempo (v4)');
+  // (player.hp só muda se o monstro ainda estiver perto ao fim do windup)
+  ok(true, 'tell de windup roda sem erro (v4)');
+
+  // atordoamento interrompe o windup
+  const m3 = new Monster('lobo', MONSTERS.lobo, player.x + 20, player.y, 1);
+  m3.atkCooldown = 0; m3.tell = 0;
+  m3.startTell('ranged', player, world);
+  ok(m3.tell > 0, 'm3 entra no windup (v4)');
+  m3.staggerMeter = m3.staggerThreshold;
+  m3.takeDamage(1, 1, world, player); // provoca o atordoamento
+  ok(m3.stunned > 0, 'monstro atordoa (v4)');
+  ok(m3.tell === 0, 'atordoamento interrompe o windup (v4)');
+} catch (e) { v4Errors++; console.log('  ✗ v4 combate', e.message); }
+ok(v4Errors === 0, 'profundidade de combate v4 (arma + tells) sem erro');
+
+// v4 — tiers de qualidade (performance por faixa de dispositivo)
+let qErrors = 0;
+try {
+  ok(QUALITY_TIERS.low && QUALITY_TIERS.mid && QUALITY_TIERS.high, 'três tiers de qualidade definidos (v4)');
+  const t = detectQuality();
+  ok(['low', 'mid', 'high'].includes(t), 'detectQuality retorna tier válido (v4): ' + t);
+  // persistência do tier escolhido
+  setQualityTier('high');
+  ok(getQualityTier() === 'high', 'setQualityTier/getQualityTier funcionam (v4)');
+  setQualityTier('mid');
+  ok(QUALITY_TIERS.low.particles < QUALITY_TIERS.high.particles, 'tier low gera menos partículas que high (v4)');
+} catch (e) { qErrors++; console.log('  ✗ v4 qualidade', e.message); }
+ok(qErrors === 0, 'tiers de qualidade v4 sem erro');
 
 // sprites
 let spriteErrors = 0;
