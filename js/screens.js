@@ -4,7 +4,7 @@
 //  (mapa com ramificações + eventos + relíquias), Game Over, Ajuda.
 // ============================================================
 
-import { VW, VH, ARENA, BIOMES, state, saveSave, resetSave, rng, rand, randInt, choice, shuffle, clamp, SURVIVAL, ACHIEVEMENTS } from './core.js';
+import { VW, VH, ARENA, BIOMES, state, saveSave, resetSave, rng, rand, randInt, choice, shuffle, clamp, lerp, SURVIVAL, ACHIEVEMENTS } from './core.js';
 import * as SFX from './audio.js';
 import { createJoystick } from './input.js';
 import { Player, Monster, Projectile, Pickup, Particle, FloatText } from './entities.js';
@@ -21,6 +21,21 @@ function el(tag, cls, style) {
 }
 
 const MATERIAL_LABEL = { osso: '🦴', pelo: '🟤', essência: '💧', cristal: '💎', carne: '🥩', medo: '🔮' };
+
+// v4 — helpers de cor para perspectiva atmosférica (desesaturar/clarear
+// camadas distantes misturando com a cor do céu).
+function hexToRgb(h) {
+  h = h.replace('#', '');
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+function mixHex(a, b, t) {
+  const A = hexToRgb(a), B = hexToRgb(b);
+  const r = Math.round(lerp(A[0], B[0], t));
+  const g = Math.round(lerp(A[1], B[1], t));
+  const bl = Math.round(lerp(A[2], B[2], t));
+  return 'rgb(' + r + ',' + g + ',' + bl + ')';
+}
 
 // ============================================================
 //  SPLASH / MENU PRINCIPAL
@@ -364,7 +379,25 @@ export class HuntScreen {
     for (let i = 0; i < 6; i++) {
       far.push({ x: rand(ARENA.x, ARENA.x + ARENA.w), y: rand(ARENA.y - 18, ARENA.y - 4), w: rand(10, 22), h: rand(4, 9) });
     }
-    return { arr, specks, far };
+    // v4 — CUMBRES DE PROFUNDIDADE (parallax atmosférico: 3 camadas)
+    // A camada mais distante é mais clara/desesaturada; a mais próxima é
+    // escura e saturada. Isso confere profundidade sem scroll de câmera.
+    const ridge = (baseY, amp, step) => {
+      const pts = [];
+      for (let x = ARENA.x - 6; x <= ARENA.x + ARENA.w + 6; x += step) {
+        pts.push({ x, y: baseY - r() * amp });
+      }
+      return pts;
+    };
+    const farRidge = ridge(ARENA.y + 2, 16, 16);
+    const midRidge = ridge(ARENA.y + 8, 11, 11);
+    const nearRidge = ridge(ARENA.y + 14, 7, 8);
+    // motes de poeira/partículas atmosféricas (vida no fundo)
+    const motes = [];
+    for (let i = 0; i < 26; i++) {
+      motes.push({ x: rand(ARENA.x, ARENA.x + ARENA.w), y: rand(ARENA.y - 10, ARENA.y + ARENA.h), s: rand(0.4, 1.4), ph: r() * 6.28, sp: rand(4, 14) });
+    }
+    return { arr, specks, far, farRidge, midRidge, nearRidge, motes };
   }
 
   makeButton(label, cls, style, big) {
@@ -905,15 +938,42 @@ export class HuntScreen {
 
   renderBackground(ctx) {
     const bp = this.biome.palette;
-    // céu (com camada de fundo mais escura para profundidade)
+    const t = this.t;
+
+    // ---------- céu (gradiente com neblina atmosférica) ----------
     const sky = ctx.createLinearGradient(0, 0, 0, ARENA.y + ARENA.h);
     sky.addColorStop(0, bp.sky);
-    sky.addColorStop(0.6, bp.fog);
+    sky.addColorStop(0.55, bp.fog);
     sky.addColorStop(1, bp.ground);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, VW, VH);
 
-    // elementos de fundo distantes (parallax leve, fixos)
+    // brilho no horizonte (accent suave — profundidade atmosférica)
+    const glow = ctx.createLinearGradient(0, ARENA.y - 20, 0, ARENA.y + 6);
+    glow.addColorStop(0, 'rgba(0,0,0,0)');
+    glow.addColorStop(1, mixHex(bp.accent, bp.sky, 0.75) + '40');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, ARENA.y - 20, VW, 26);
+
+    // ---------- cumbres de profundidade (parallax atmosférico) ----------
+    // a mais distante = clara/desesaturada (misturada com o céu);
+    // a mais próxima = escura e saturada. Preenche até o fundo.
+    const drawRidge = (pts, color, alpha) => {
+      ctx.fillStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, VH);
+      for (const p of pts) ctx.lineTo(p.x, p.y);
+      ctx.lineTo(pts[pts.length - 1].x, VH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    };
+    drawRidge(this.decor.farRidge, mixHex(bp.fog, bp.sky, 0.72), 0.62);
+    drawRidge(this.decor.midRidge, mixHex(bp.fog, bp.sky, 0.28), 0.82);
+    drawRidge(this.decor.nearRidge, bp.ground, 1);
+
+    // elementos de fundo distantes (parallax)
     ctx.globalAlpha = 0.5;
     for (const d of this.decor.far) {
       ctx.fillStyle = bp.fog;
@@ -921,21 +981,20 @@ export class HuntScreen {
     }
     ctx.globalAlpha = 1;
 
-    // chão
+    // ---------- chão ----------
     ctx.fillStyle = bp.ground;
     ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
-    // textura do chão: linhas horizontais discretas
+    // gradiente de profundidade no chão (escurece para a frente)
+    const gnd = ctx.createLinearGradient(0, ARENA.y, 0, ARENA.y + ARENA.h);
+    gnd.addColorStop(0, 'rgba(0,0,0,0)');
+    gnd.addColorStop(1, 'rgba(0,0,0,0.28)');
+    ctx.fillStyle = gnd;
+    ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
+    // textura do chão: linhas horizontais discretas (dithering leve)
     ctx.fillStyle = 'rgba(0,0,0,0.10)';
     for (let gy = ARENA.y + 8; gy < ARENA.y + ARENA.h; gy += 14) {
       ctx.fillRect(ARENA.x, gy, ARENA.w, 1);
     }
-    // borda da arena
-    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(ARENA.x + 0.5, ARENA.y + 0.5, ARENA.w - 1, ARENA.h - 1);
-    // brilho interno suave nas bordas
-    ctx.strokeStyle = bp.accent + '33';
-    ctx.strokeRect(ARENA.x + 1.5, ARENA.y + 1.5, ARENA.w - 3, ARENA.h - 3);
 
     for (const s of this.decor.specks) {
       ctx.fillStyle = s.c > 0.5 ? bp.accent : 'rgba(0,0,0,0.25)';
@@ -962,6 +1021,23 @@ export class HuntScreen {
     // sombra no chão sob os elementos
     ctx.fillStyle = 'rgba(0,0,0,0.18)';
     ctx.fillRect(ARENA.x, ARENA.y + ARENA.h - 6, ARENA.w, 6);
+
+    // ---------- motes atmosféricos (poeira em suspensão, animados) ----------
+    for (const m of this.decor.motes) {
+      const yy = m.y + Math.sin(t * m.sp * 0.1 + m.ph) * 3;
+      ctx.globalAlpha = 0.25 + 0.2 * (0.5 + 0.5 * Math.sin(t * m.sp * 0.15 + m.ph));
+      ctx.fillStyle = mixHex(bp.accent, '#ffffff', 0.6);
+      ctx.fillRect((m.x + Math.sin(t * m.sp * 0.05 + m.ph) * 2) | 0, yy | 0, m.s, m.s);
+    }
+    ctx.globalAlpha = 1;
+
+    // ---------- borda da arena ----------
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(ARENA.x + 0.5, ARENA.y + 0.5, ARENA.w - 1, ARENA.h - 1);
+    ctx.strokeStyle = bp.accent + '33';
+    ctx.strokeRect(ARENA.x + 1.5, ARENA.y + 1.5, ARENA.w - 3, ARENA.h - 3);
+    // (vignette é aplicada no render(), sobre as entidades — foca o centro)
   }
 }
 
