@@ -17,9 +17,18 @@ export class Scene3D {
       alpha: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // pixel ratio base (cap 2). A resolução adaptiva ajusta isso em tempo real.
+    this.basePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderScale = 1; // multiplicador de resolução (adaptive)
+    this.renderer.setPixelRatio(this.basePixelRatio * this.renderScale);
     this.renderer.setClearColor(0x0a0806, 1);
     this.renderer.shadowMap.enabled = false; // mobile: sem shadow maps por padrão
+
+    // v5 — resolução ADAPTIVA: monitora o frame time e ajusta a resolução
+    // de render para manter FPS estável (estável > alto instável).
+    this.frameTimes = []; // buffer dos últimos frames (ms)
+    this._ftIndex = 0;
+    this._ftCount = 0;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0a0806);
@@ -56,6 +65,39 @@ export class Scene3D {
   // Renderiza um frame. O loop do Game chama isso após o update.
   render() {
     this.renderer.render(this.scene, this.camera);
+  }
+
+  // v5 — resolução adaptiva: alimenta o frame time (ms); ajusta a
+  // resolução de render para manter o FPS alvo. Se muitos frames
+  // ultrapassarem o budget, reduz a resolução; com folga, restaura.
+  updateAdaptive(frameTime) {
+    if (frameTime == null || frameTime > 250) return; // ignora hitches (loading/compilação)
+    const buf = this.frameTimes;
+    if (buf.length < 30) {
+      buf.push(frameTime);
+      return;
+    }
+    buf[this._ftIndex] = frameTime;
+    this._ftIndex = (this._ftIndex + 1) % buf.length;
+
+    // média dos últimos frames
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) sum += buf[i];
+    const avg = sum / buf.length;
+
+    // budget: 60fps = 16.6ms, 30fps = 33.3ms
+    const budget = this.targetFpsMs || 16.6;
+    if (avg > budget * 1.15 && this.renderScale > 0.5) {
+      this.renderScale = Math.max(0.5, this.renderScale - 0.15);
+      this.renderer.setPixelRatio(this.basePixelRatio * this.renderScale);
+    } else if (avg < budget * 0.7 && this.renderScale < 1) {
+      this.renderScale = Math.min(1, this.renderScale + 0.1);
+      this.renderer.setPixelRatio(this.basePixelRatio * this.renderScale);
+    }
+  }
+
+  setTargetFpsMs(ms) {
+    this.targetFpsMs = ms;
   }
 
   resize(width, height) {

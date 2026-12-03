@@ -106,6 +106,8 @@ export class Game {
   }
   setContextFps(ctx) {
     this.targetFps = ctx === 'combat' ? 60 : 30;
+    // budget de frame time (ms) para a resolução adaptiva
+    if (this.scene3d) this.scene3d.setTargetFpsMs(this.targetFps === 60 ? 16.6 : 33.3);
   }
 
   resize() {
@@ -166,7 +168,11 @@ export class Game {
         cam.position.x += this.shakeOffset.x;
         cam.position.y += this.shakeOffset.y;
       }
+      // mede o tempo de render para a resolução adaptiva
+      const ft0 = performance.now();
       this.scene3d.render();
+      const frameTime = performance.now() - ft0;
+      this.scene3d.updateAdaptive(frameTime);
       // flash DOM
       if (this.flashOverlay && this.flashAlpha > 0 && this.flashColor) {
         this.flashOverlay.style.background = this.flashColor;

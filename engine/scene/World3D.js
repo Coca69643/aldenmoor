@@ -60,12 +60,9 @@ export class World3D {
     makeWall(-arenaSize / 2, 0, t, arenaSize);
     makeWall(arenaSize / 2, 0, t, arenaSize);
 
-    // elementos de ambiente low-poly (arvores/picos/ruínas) — escalado pelo tier
-    const count = q === 'low' ? 8 : q === 'mid' ? 16 : 28;
-    for (let i = 0; i < count; i++) {
-      const el = this._makeProp(palette, arenaSize);
-      this.group.add(el);
-    }
+    // elementos de ambiente low-poly — INSTANCIADO (1 draw call por tipo,
+    // não 1 por elemento). Escalado pelo tier.
+    this._buildProps(palette, arenaSize, q);
 
     // céu: um grande plano com gradiente (atmosfera)
     const skyGeo = new THREE.SphereGeometry(300, 16, 12);
@@ -80,41 +77,39 @@ export class World3D {
     this.scene3d.scene.background.setHex(palette.sky);
   }
 
-  _makeProp(palette, arenaSize) {
+  // v5 — props INSTANCIADOS: um InstancedMesh por tipo de elemento
+  // (árvore, pico, ruína). Milhares de elementos em 1 draw call cada.
+  _buildProps(palette, arenaSize, q) {
     const r = Math.random;
-    const type = Math.floor(r() * 3);
-    const mat = new THREE.MeshStandardMaterial({
-      color: palette.accent, roughness: 1, flatShading: true,
-    });
-    let mesh;
-    if (type === 0) {
-      // árvore: tronco + copo
-      const g = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2.5, 6), mat);
-      trunk.position.y = 1.25;
-      g.add(trunk);
-      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.8, 0), mat);
-      crown.position.y = 3.4;
-      g.add(crown);
-      mesh = g;
-    } else if (type === 1) {
-      // pico/rocha
-      mesh = new THREE.Mesh(new THREE.ConeGeometry(1.6, 3.2, 5), mat);
-      mesh.position.y = 1.6;
-    } else {
-      // ruína/bloco
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.2, 1.8), mat);
-      mesh.position.y = 1.1;
+    const count = q === 'low' ? 8 : q === 'mid' ? 16 : 28;
+    const mat = new THREE.MeshStandardMaterial({ color: palette.accent, roughness: 1, flatShading: true });
+    const tmp = new THREE.Object3D();
+
+    const defs = [
+      { geo: new THREE.IcosahedronGeometry(1.8, 0), h: 3.4, kind: 'tree' },
+      { geo: new THREE.ConeGeometry(1.6, 3.2, 5), h: 1.6, kind: 'peak' },
+      { geo: new THREE.BoxGeometry(1.8, 2.2, 1.8), h: 1.1, kind: 'ruin' },
+    ];
+
+    for (const def of defs) {
+      const inst = new THREE.InstancedMesh(def.geo, mat, count);
+      let placed = 0;
+      let tries = 0;
+      while (placed < count && tries < count * 6) {
+        tries++;
+        const x = (r() * 2 - 1) * (arenaSize / 2 - 3);
+        const z = (r() * 2 - 1) * (arenaSize / 2 - 3);
+        if (Math.abs(x) < 4 && Math.abs(z) < 4) continue; // evita o centro
+        tmp.position.set(x, def.h, z);
+        tmp.rotation.y = r() * Math.PI * 2;
+        tmp.updateMatrix();
+        inst.setMatrixAt(placed, tmp.matrix);
+        placed++;
+      }
+      inst.count = placed;
+      inst.instanceMatrix.needsUpdate = true;
+      this.group.add(inst);
     }
-    // posição aleatória dentro da arena, evitando o centro
-    let x, z;
-    do {
-      x = (r() * 2 - 1) * (arenaSize / 2 - 3);
-      z = (r() * 2 - 1) * (arenaSize / 2 - 3);
-    } while (Math.abs(x) < 4 && Math.abs(z) < 4);
-    mesh.position.set(x, mesh.position.y, z);
-    mesh.rotation.y = r() * Math.PI * 2;
-    return mesh;
   }
 
   dispose() {
