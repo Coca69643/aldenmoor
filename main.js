@@ -7,6 +7,7 @@
 import { Game } from './engine/Game.js';
 import { BootState } from './engine/states/BootState.js';
 import { MenuState } from './engine/states/MenuState.js';
+import { HuntState } from './engine/states/HuntState.js';
 import * as SFX from './js/audio.js';
 import { Capacitor } from '@capacitor/core';
 import { ScreenOrientation } from '@capacitor/screen-orientation';
@@ -34,6 +35,8 @@ const game = new Game();
 // estados do esqueleto
 game.bootState = new BootState(game);
 game.menuState = new MenuState(game);
+game.huntState = new HuntState(game);
+game.huntState.biomeId = 'floresta';
 
 // inicia no BootState (mostra a cena 3D), depois vai para o menu
 game.goto(game.bootState);

@@ -36,7 +36,8 @@ export class MenuState extends State {
           <div class="ms-item"><span class="ms-ico">🎖</span><span class="ms-val">${achCount}</span><span class="ms-lab">/${ACHIEVEMENTS.length}</span></div>
         </div>
         <div class="menu-buttons">
-          <button class="menu-btn primary" data-act="world">▶ EXPLORAR MUNDO 3D</button>
+          <button class="menu-btn primary" data-act="hunt">▶ CAÇAR NO MUNDO 3D</button>
+          <button class="menu-btn" data-act="world">EXPLORAR CENA 3D</button>
           <button class="menu-btn" data-act="quality">QUALIDADE ${this.game.quality.toUpperCase()}</button>
           <div class="menu-row">
             <button class="menu-toggle" data-act="reset">RESET</button>
@@ -48,7 +49,9 @@ export class MenuState extends State {
     wrap.querySelectorAll('[data-act]').forEach((b) => {
       b.addEventListener('click', () => {
         const act = b.dataset.act;
-        if (act === 'world') {
+        if (act === 'hunt') {
+          this.game.goto(this.game.huntState);
+        } else if (act === 'world') {
           this.game.goto(this.game.bootState);
         } else if (act === 'quality') {
           const order = ['low', 'mid', 'high'];
