@@ -37,6 +37,7 @@ export class MenuState extends State {
         </div>
         <div class="menu-buttons">
           <button class="menu-btn primary" data-act="hunt">▶ CAÇAR NO MUNDO 3D</button>
+          <button class="menu-btn" data-act="camp">ACAMPAMENTO</button>
           <button class="menu-btn" data-act="world">EXPLORAR CENA 3D</button>
           <button class="menu-btn" data-act="quality">QUALIDADE ${this.game.quality.toUpperCase()}</button>
           <div class="menu-row">
@@ -51,6 +52,8 @@ export class MenuState extends State {
         const act = b.dataset.act;
         if (act === 'hunt') {
           this.game.goto(this.game.huntState);
+        } else if (act === 'camp') {
+          this.game.goto(this.game.campState);
         } else if (act === 'world') {
           this.game.goto(this.game.bootState);
         } else if (act === 'quality') {

@@ -65,6 +65,28 @@ export class Game {
       'position:absolute;inset:0;z-index:9998;pointer-events:none;opacity:0;transition:none;';
     this.canvasWrap.appendChild(ov);
     this.flashOverlay = ov;
+
+    // v5 — overlay de transição entre estados (fade in/out suave)
+    const tr = document.createElement('div');
+    tr.id = 'transition-overlay';
+    tr.style.cssText =
+      'position:absolute;inset:0;z-index:9999;pointer-events:none;background:#0a0806;opacity:0;' +
+      'transition:opacity .28s ease;';
+    this.canvasWrap.appendChild(tr);
+    this.transitionOverlay = tr;
+  }
+
+  // v5 — transição entre estados com fade. O overlay escurece, troca
+  // o estado, e clareia — dá fluidez à mudança de tela.
+  transitionTo(state) {
+    const ov = this.transitionOverlay;
+    if (!ov) { this.sm.setState(state); return; }
+    ov.style.opacity = '1';
+    setTimeout(() => {
+      this.sm.setState(state);
+      // pede um frame antes de clarear
+      requestAnimationFrame(() => { ov.style.opacity = '0'; });
+    }, 280);
   }
 
   // ============ API DE JUICE (3D) ============
@@ -93,7 +115,7 @@ export class Game {
   }
 
   goto(state) {
-    this.sm.setState(state);
+    this.transitionTo(state);
   }
 
   loop(now) {

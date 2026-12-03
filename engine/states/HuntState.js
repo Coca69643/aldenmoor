@@ -70,19 +70,41 @@ export class HuntState extends State {
     this.controls.appendChild(this.backBtn);
     this.backBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.game.goto(this.game.menuState); });
 
-    // HUD simples
+    // HUD completo (vitalidade, fome, combo, poção, bioma)
     this.hud = document.createElement('div');
     this.hud.className = 'hud';
     this.hud.innerHTML = `
       <div class="hud-tl">
         <div class="bar hp"><div class="bar-fill" id="hp-fill" style="width:100%"></div><span class="bar-label">VITALIDADE</span></div>
+        <div class="bar sta"><div class="bar-fill" id="sta-fill" style="width:100%"></div><span class="bar-label">FOME</span></div>
       </div>
-      <div class="hud-tc"><div id="biome-name">${biome.toUpperCase()}</div></div>`;
+      <div class="hud-tc">
+        <div id="biome-name">${biome.toUpperCase()}</div>
+        <div class="hud-combo" id="combo-badge"></div>
+      </div>
+      <div class="hud-tr">
+        <button class="icon-btn" id="potion-btn">🧪<span class="badge" id="potion-count">0</span></button>
+      </div>`;
     root.appendChild(this.hud);
     this.hpFill = this.hud.querySelector('#hp-fill');
+    this.staFill = this.hud.querySelector('#sta-fill');
+    this.comboBadge = this.hud.querySelector('#combo-badge');
+    this.potionBtn = this.hud.querySelector('#potion-btn');
+    this.potionCountEl = this.hud.querySelector('#potion-count');
+    this.run = { potions: 3, hunger: 100, combo: 0, comboTimer: 0 };
+    this.potionBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this._usePotion(); });
 
     this.t = 0;
     this.phase = 'fight';
+  }
+
+  _usePotion() {
+    if (this.run.potions <= 0) return;
+    this.run.potions--;
+    this.hunter.hp = Math.min(this.hunter.maxHp, this.hunter.hp + 30);
+    this.potionCountEl.textContent = this.run.potions;
+    this.game.flash('#5aff8a', 0.2);
+    this._spawnFloat(this.hunter.pos.x, this.hunter.pos.z, '+30', '#5aff8a');
   }
 
   _makeBtn(label, cls, style, big) {
@@ -158,6 +180,8 @@ export class HuntState extends State {
       if (d < range) {
         m.takeDamage(22, this.world);
         hits++;
+        this.run.combo++;
+        this.run.comboTimer = 2.0;
       }
     }
     if (hits > 0) {
@@ -228,6 +252,16 @@ export class HuntState extends State {
     if (!this.hpFill) return;
     const pct = Math.max(0, this.hunter.hp / this.hunter.maxHp);
     this.hpFill.style.width = (pct * 100) + '%';
+    // fome decresce
+    this.run.hunger = Math.max(0, this.run.hunger - 0.4);
+    if (this.staFill) this.staFill.style.width = (this.run.hunger) + '%';
+    // combo
+    if (this.run.comboTimer > 0) { this.run.comboTimer -= 0.016; if (this.run.comboTimer <= 0) this.run.combo = 0; }
+    if (this.comboBadge) {
+      if (this.run.combo >= 3) { this.comboBadge.textContent = this.run.combo + 'x COMBO'; this.comboBadge.style.opacity = '1'; }
+      else this.comboBadge.style.opacity = '0';
+    }
+    if (this.potionCountEl) this.potionCountEl.textContent = this.run.potions;
   }
 
   exit() {

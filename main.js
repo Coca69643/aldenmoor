@@ -7,6 +7,7 @@
 import { Game } from './engine/Game.js';
 import { BootState } from './engine/states/BootState.js';
 import { MenuState } from './engine/states/MenuState.js';
+import { CampState } from './engine/states/CampState.js';
 import { HuntState } from './engine/states/HuntState.js';
 import * as SFX from './js/audio.js';
 import { Capacitor } from '@capacitor/core';
@@ -35,6 +36,7 @@ const game = new Game();
 // estados do esqueleto
 game.bootState = new BootState(game);
 game.menuState = new MenuState(game);
+game.campState = new CampState(game);
 game.huntState = new HuntState(game);
 game.huntState.biomeId = 'floresta';
 
