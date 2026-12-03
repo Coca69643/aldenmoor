@@ -8,6 +8,7 @@
 
 import { State } from '../StateMachine.js';
 import * as THREE from 'three';
+import { Materials } from '../scene/Materials.js';
 
 export class BootState extends State {
   enter() {
@@ -17,7 +18,7 @@ export class BootState extends State {
 
     // solo (plano)
     const groundGeo = new THREE.PlaneGeometry(400, 400);
-    const groundMat = new THREE.MeshStandardMaterial({ color: 0x1a2418, roughness: 1 });
+    const groundMat = Materials.ground(0x1a2418);
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
     s.add(ground);
@@ -25,7 +26,7 @@ export class BootState extends State {
     // objeto de prova (icosaedro) que gira
     this.cube = new THREE.Mesh(
       new THREE.IcosahedronGeometry(2.2, 0),
-      new THREE.MeshStandardMaterial({ color: 0xc9a84c, roughness: 0.4, metalness: 0.2 })
+      Materials.hunterMetal()
     );
     this.cube.position.set(0, 3, 0);
     s.add(this.cube);
@@ -34,7 +35,7 @@ export class BootState extends State {
     for (let i = 0; i < 6; i++) {
       const hill = new THREE.Mesh(
         new THREE.ConeGeometry(6 + i, 4 + i, 5),
-        new THREE.MeshStandardMaterial({ color: 0x243a20, roughness: 1 })
+        Materials.prop(0x243a20)
       );
       const a = (i / 6) * Math.PI * 2;
       hill.position.set(Math.cos(a) * 40, 2, Math.sin(a) * 40);

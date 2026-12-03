@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { ARENA_HALF } from './Hunter3D.js';
+import { Materials } from '../scene/Materials.js';
 
 const TYPE_COLORS = {
   slime: 0x5aaa5a, lobo: 0x8a6a4a, fungo: 0xb040a0,
@@ -32,7 +33,8 @@ export class Monster3D {
 
   _build() {
     const color = TYPE_COLORS[this.type] || 0x9a4a4a;
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true });
+    // receita unificada: corpo do monstro com a receita estilizada
+    const mat = Materials.monsterBody(color);
     this.group = new THREE.Group();
 
     // corpo do monstro (formato variante por tipo)
@@ -49,8 +51,8 @@ export class Monster3D {
     this.group.add(body);
     this.body = body;
 
-    // olhos (accent)
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffe070 });
+    // olhos (accent) — sempre legíveis
+    const eyeMat = Materials.monsterEye();
     const eyeGeo = new THREE.SphereGeometry(0.1, 6, 6);
     const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
     eyeL.position.set(-0.25, 1.0, 0.55);
@@ -69,7 +71,7 @@ export class Monster3D {
     // sombra
     const shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.7, 12),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3 })
+      Materials.shadow(0.3)
     );
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.03;
@@ -84,24 +86,35 @@ export class Monster3D {
     if (!this.alive) return;
     if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt * 4);
     if (this.atkCd > 0) this.atkCd -= dt;
+    this._t = (this._t || 0) + dt;
 
     // tell de windup: durante, não se move
     if (this.tell > 0) {
       this.tell -= dt;
+      // squish de antecipação: o corpo se comprime e estica (peso/energia
+      // acumulando) — o "senhorarriga" antes do golpe
+      const prog = 1 - Math.max(0, this.tell) / 0.4;
+      if (this.body) {
+        const squish = 1 - 0.18 * Math.sin(prog * Math.PI);
+        this.body.scale.set(1 + 0.14 * Math.sin(prog * Math.PI), squish, 1 + 0.14 * Math.sin(prog * Math.PI));
+      }
       if (this.tell <= 0) {
         this.tell = 0;
+        // return-to-rest (follow-through): o corpo se estica após o golpe
+        if (this.body) this.body.scale.setScalar(1.08);
+        this._settle = 0.25;
         // executa o ataque se ainda perto
         if (this._dist(target) < 2.2) {
           target.hp -= this.dmg;
           if (world && world.shake) world.shake(0.4);
           if (world && world.flash) world.flash('#ff2a2a', 0.3);
           if (world && world.hitStop) world.hitStop(0.04);
+          if (world && world.flashCA) world.flashCA(0.06);
         }
         this.atkCd = 1.6;
       }
       // glow do tell
       if (this.tellGlow) {
-        const prog = 1 - this.tell / 0.4;
         this.tellGlow.material.opacity = 0.3 + 0.4 * prog;
         this.tellGlow.scale.setScalar(1 + prog * 0.4);
       }
@@ -109,7 +122,20 @@ export class Monster3D {
       this._applyPos();
       return;
     }
+    // follow-through: relaxa o squish após o golpe (ease até 1)
+    if (this._settle > 0) {
+      this._settle -= dt;
+      if (this.body) {
+        const k = Math.max(0, this._settle / 0.25);
+        this.body.scale.setScalar(1.08 - 0.08 * k);
+      }
+    }
     if (this.tellGlow) this.tellGlow.material.opacity = 0;
+
+    // idle breathing com peso (orgânico, não robótico) quando em repouso
+    if (this.body && this._settle <= 0) {
+      this.body.position.y = 0.9 + Math.sin(this._t * 2.2) * 0.03;
+    }
 
     const d = this._dist(target);
     if (d > 1.6) {
@@ -141,13 +167,16 @@ export class Monster3D {
   _applyPos() {
     this.group.position.set(this.pos.x, 0, this.pos.z);
     if (this.hurtFlash > 0 && this.body) {
+      // reação de impacto: escala + emissive. (sobrescreve squish)
       const s = 1 + 0.2 * this.hurtFlash;
       this.body.scale.setScalar(s);
       this.body.material.emissive = new THREE.Color(0xff3322);
       this.body.material.emissiveIntensity = this.hurtFlash;
     } else if (this.body) {
-      this.body.scale.setScalar(1);
+      // só reseta o emissive; preserva o scale do squish/settle se ativo
       this.body.material.emissiveIntensity = 0;
+      const hasSquish = this.tell > 0 || this._settle > 0;
+      if (!hasSquish) this.body.scale.setScalar(1);
     }
   }
 
@@ -157,6 +186,7 @@ export class Monster3D {
     this.hurtFlash = 1;
     if (world && world.hitStop) world.hitStop(0.035);
     if (world && world.shake) world.shake(0.16);
+    if (world && world.flashCA) world.flashCA(0.04);
     if (world && world.float) world.float(this.pos.x, this.pos.z + 1, '-' + Math.round(amount), '#ffe070');
     if (this.hp <= 0) {
       this.hp = 0;

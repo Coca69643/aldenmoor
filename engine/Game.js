@@ -16,8 +16,12 @@ export class Game {
     this.uiRoot = document.getElementById('ui-root');
     this.canvasWrap = document.getElementById('canvas-wrap');
 
+    // v5 — qualidade / tiers (define o look do post-processing)
+    this.quality = getQualityTier();
+    this.qPreset = QUALITY_TIERS[this.quality];
+
     // ---------- Parte X: render 3D ----------
-    this.scene3d = new Scene3D(this.canvas);
+    this.scene3d = new Scene3D(this.canvas, this.quality);
 
     // ---------- máquina de estados (esqueleto) ----------
     this.sm = new StateMachine(this);
@@ -36,9 +40,7 @@ export class Game {
     this.flashAlpha = 0;
     this.flashOverlay = null; // overlay DOM para flash
 
-    // qualidade / tiers (v4) + FPS por contexto
-    this.quality = getQualityTier();
-    this.qPreset = QUALITY_TIERS[this.quality];
+    // qualidade / tiers (v4) + FPS por contexto (qualidade já definida acima)
     this.targetFps = 60;
     this.frameAccum = 0;
 
@@ -170,7 +172,7 @@ export class Game {
       }
       // mede o tempo de render para a resolução adaptiva
       const ft0 = performance.now();
-      this.scene3d.render();
+      this.scene3d.render(dt);
       const frameTime = performance.now() - ft0;
       this.scene3d.updateAdaptive(frameTime);
       // flash DOM

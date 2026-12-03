@@ -40,6 +40,7 @@ export class HuntState extends State {
     this.world = {
       shake: (a) => g.shake(a),
       flash: (c, a) => g.flash(c, a),
+      flashCA: (a) => g.scene3d.postfx && g.scene3d.postfx.flashCA(a),
       hitStop: (sec) => g.hitStop(sec),
       slowMotion: (sc, sec) => g.slowMotion(sc, sec),
       float: (x, z, text, color) => self._spawnFloat(x, z, text, color),
@@ -125,9 +126,15 @@ export class HuntState extends State {
     const iz = -v.y; // y cresce para baixo; cima = frente (-z)
     this.hunter.move(ix, iz, dt);
 
+    // animação do caçador (idle breathing / ataque com peso)
+    this.hunter.update(dt);
+
     // pulso da arma se atacar
     if (this.attackHeld) this.hunter.attackPulse(this.t);
-    else if (this.hunter.weapon) this.hunter.weapon.scale.set(1, 1, 1);
+    else this.hunter._endAttack();
+
+    // contorno de leitura: caçador + monstros vivos
+    this._updateOutline();
 
     // ---------- loop de combate ----------
     if (this.attackCd > 0) this.attackCd -= dt;
@@ -148,6 +155,9 @@ export class HuntState extends State {
     for (const m of this.monsters) {
       if (m.alive) m.update(dt, this.hunter, this.world);
     }
+
+    // atmosfera do mundo (poeira, time-of-day)
+    if (this.world3d) this.world3d.update(dt);
     for (const m of this.monsters) if (!m.alive) { m.dispose(); }
     this.monsters = this.monsters.filter((m) => m.alive);
 
@@ -170,6 +180,16 @@ export class HuntState extends State {
     this.camera.update(dt);
   }
 
+  // Contorno de leitura (OutlinePass): caçador + monstros vivos.
+  // Proteção de playfield — separa silhuetas para leitura imediata.
+  _updateOutline() {
+    const targets = [this.hunter.group];
+    for (const m of this.monsters) {
+      if (m.alive && m.group) targets.push(m.group);
+    }
+    this.game.scene3d.setOutlineTargets(targets);
+  }
+
   // Ataque: raio de dano aos monstros próximos do caçador
   _attack() {
     const range = 2.6;
@@ -187,6 +207,7 @@ export class HuntState extends State {
     if (hits > 0) {
       this.game.shake(0.18);
       this.game.hitStop(0.03);
+      if (this.game.scene3d.postfx) this.game.scene3d.postfx.flashCA(0.05);
     }
   }
 
@@ -269,6 +290,7 @@ export class HuntState extends State {
     for (const m of this.monsters) m.dispose();
     if (this.world3d) this.world3d.dispose();
     if (this.hunter) this.hunter.dispose();
+    this.game.scene3d.setOutlineTargets([]); // sem contorno fora do combate
     this.game.uiRoot.innerHTML = '';
   }
 }

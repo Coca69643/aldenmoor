@@ -7,6 +7,7 @@
 // ============================================================
 
 import * as THREE from 'three';
+import { Materials } from '../scene/Materials.js';
 
 export const ARENA_HALF = 28; // meia-largura da arena 3D (match com World3D)
 
@@ -29,8 +30,9 @@ export class Hunter3D {
   }
 
   _build() {
-    const matBody = new THREE.MeshStandardMaterial({ color: 0x3a4a6a, roughness: 0.7, flatShading: true });
-    const matAccent = new THREE.MeshStandardMaterial({ color: 0xc9a84c, roughness: 0.5, metalness: 0.2, flatShading: true });
+    // receita unificada de materiais (direção de arte)
+    const matBody = Materials.hunterBody();
+    const matAccent = Materials.hunterMetal();
 
     // corpo
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 0.9, 4, 8), matBody);
@@ -51,7 +53,7 @@ export class Hunter3D {
     // sombra simple (blob): disco escuro no solo
     const shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.6, 12),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 })
+      Materials.shadow(0.35)
     );
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.03;
@@ -92,12 +94,51 @@ export class Hunter3D {
     this.group.rotation.y = this.facing;
   }
 
-  // sinal de ataque (pulso da arma) — hook para o combate (etapa 3)
-  attackPulse(t) {
-    if (this.weapon) {
-      const s = 1 + 0.25 * Math.sin(t * 30);
-      this.weapon.scale.set(1, s, 1);
+  // Animação com PESO: idle breathing + respiração do corpo.
+  // O "peso" vem do amplitude suave e do offset não-linear (não linear =
+  // orgânico, não robótico). Roda sempre; o ataque sobrescreve temporariamente.
+  update(dt) {
+    this._t = (this._t || 0) + dt;
+    const t = this._t;
+    if (this.body && !this._attacking) {
+      // respiração: corpo sobe/desce suavemente (sin não-linear)
+      const breathe = Math.sin(t * 1.6) * 0.04;
+      this.body.position.y = 1.1 + breathe;
     }
+    // cabeça levemente respondendo (follow-through leve)
+    if (this.head && !this._attacking) {
+      this.head.position.y = 1.9 + Math.sin(t * 1.6 + 0.4) * 0.03;
+    }
+  }
+
+  // Ataque com PESO: ANTICIPATIVE (o peso recua antes de avançar) +
+  // FOLLOW-THROUGH (retorna com inércia). Um arco completo de 0.35s.
+  attackAnim(t) {
+    if (!this.weapon) return;
+    // ciclo: 0.35s. peek no 0.12 (avanço), retorno com overshoot.
+    const dur = 0.35;
+    const phase = (t % dur) / dur;
+    // ease: antecipação (recuo) até 0.15, golpe 0.15-0.3, retorno
+    let k = 0;
+    if (phase < 0.15) k = -0.5 * (phase / 0.15);        // recuo
+    else if (phase < 0.3) k = (phase - 0.15) / 0.15;    // golpe
+    else k = 1 - (phase - 0.3) / 0.7;                   // retorno com inércia
+    // weapon scale + leve rotação (swing)
+    const swing = 1 + 0.35 * Math.max(0, k);
+    this.weapon.scale.set(1, swing, 1);
+    this.weapon.rotation.z = -0.4 * k;
+  }
+
+  // Sinal de ataque (hook do combate): usa o ataque com peso.
+  attackPulse(t) {
+    this._attacking = true;
+    this.attackAnim(t);
+  }
+
+  // Quando o ataque termina, volta ao idle.
+  _endAttack() {
+    this._attacking = false;
+    if (this.weapon) { this.weapon.scale.set(1, 1, 1); this.weapon.rotation.z = 0; }
   }
 
   dispose() {

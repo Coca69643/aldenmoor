@@ -7,6 +7,7 @@
 // ============================================================
 
 import * as THREE from 'three';
+import { Materials } from './Materials.js';
 
 // Paleta dos biomas (core.js) mapeada para cores 3D.
 const BIOME_COLORS = {
@@ -33,7 +34,7 @@ export class World3D {
     // arena: um plano de solo com borda visível
     const arenaSize = 60;
     const groundGeo = new THREE.PlaneGeometry(arenaSize, arenaSize);
-    const groundMat = new THREE.MeshStandardMaterial({ color: palette.ground, roughness: 1 });
+    const groundMat = Materials.ground(palette.ground);
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = 0;
@@ -47,7 +48,7 @@ export class World3D {
     this.group.add(grid);
 
     // borda da arena (low wall visual)
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x0a0806, roughness: 1 });
+    const wallMat = Materials.wall(0x0a0806);
     const wallH = 1.2;
     const makeWall = (x, z, w, d) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), wallMat);
@@ -71,10 +72,74 @@ export class World3D {
     });
     const sky = new THREE.Mesh(skyGeo, skyMat);
     this.group.add(sky);
+    this.sky = sky;
+
+    // partículas ambientais (pó/poeira flutuando): camada de ATMOSFERA.
+    // Um único Points com cilindro invertido de cor branca/fria, dando
+    // profundidade e "vida" ao ambiente (o ambiente respira).
+    this._buildDust(palette, arenaSize);
 
     // ajusta névoa ao bioma
     this.scene3d.scene.fog.color.setHex(palette.fog);
     this.scene3d.scene.background.setHex(palette.sky);
+  }
+
+  // Partículas de poeira flutuando lentamente (atmosfera).
+  _buildDust(palette, arenaSize) {
+    const q = this.quality;
+    const count = q === 'low' ? 0 : q === 'mid' ? 120 : 220;
+    if (count === 0) { this.dust = null; return; }
+    const geo = new THREE.BufferGeometry();
+    const positions = new Float32Array(count * 3);
+    const seeds = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() * 2 - 1) * (arenaSize / 2 - 2);
+      positions[i * 3 + 1] = Math.random() * 22 + 1;
+      positions[i * 3 + 2] = (Math.random() * 2 - 1) * (arenaSize / 2 - 2);
+      seeds[i] = Math.random() * Math.PI * 2;
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.dustSeeds = seeds;
+    // ponto de poeira: soft, cor quente fraca (sun)
+    const mat = new THREE.PointsMaterial({
+      color: 0xffe6b0,
+      size: 0.16,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      sizeAttenuation: true,
+      fog: true,
+    });
+    this.dust = new THREE.Points(geo, mat);
+    this.group.add(this.dust);
+  }
+
+  // Atualiza a atmosfera: poeira flutua + time-of-day (luz do entardecer
+  // que se move suavemente, dando vida à cena entre os biomas).
+  update(dt) {
+    // poeira: flutua lenta, vertical e horizontal (movimento orgânico)
+    if (this.dust && this.dustSeeds) {
+      const pos = this.dust.geometry.attributes.position.array;
+      const t = (this._atmT = (this._atmT || 0) + dt);
+      for (let i = 0; i < this.dustSeeds.length; i++) {
+        const si = this.dustSeeds[i];
+        pos[i * 3] += Math.sin(t * 0.3 + si) * 0.01;
+        pos[i * 3 + 1] += 0.012;
+        pos[i * 3 + 2] += Math.cos(t * 0.25 + si) * 0.008;
+        if (pos[i * 3 + 1] > 24) pos[i * 3 + 1] = 1; // reinicia
+      }
+      this.dust.geometry.attributes.position.needsUpdate = true;
+    }
+    // time-of-day: oscila a cor/posição do sol (entardecer → noite)
+    const phase = (t * 0.04) % (Math.PI * 2);
+    const sun = this.scene3d.sun;
+    if (sun) {
+      const h = 0.5 + 0.5 * Math.sin(phase); // 0..1
+      sun.position.set(20 * Math.cos(phase), 26 * h + 8, 10 * Math.sin(phase) + 8);
+      // cor: entardecer quente → noite azulada
+      const r = 1.0 - 0.3 * h, g = 0.9 - 0.2 * h, b = 0.7 - 0.15 * h;
+      sun.color.setRGB(r, g, b);
+    }
   }
 
   // v5 — props INSTANCIADOS: um InstancedMesh por tipo de elemento
@@ -82,7 +147,7 @@ export class World3D {
   _buildProps(palette, arenaSize, q) {
     const r = Math.random;
     const count = q === 'low' ? 8 : q === 'mid' ? 16 : 28;
-    const mat = new THREE.MeshStandardMaterial({ color: palette.accent, roughness: 1, flatShading: true });
+    const mat = Materials.prop(palette.accent);
     const tmp = new THREE.Object3D();
 
     const defs = [

@@ -6,6 +6,7 @@
 
 import { State } from '../StateMachine.js';
 import * as THREE from 'three';
+import { Materials } from '../scene/Materials.js';
 import { state, saveSave, ACHIEVEMENTS } from '../../js/core.js';
 
 export class CampState extends State {
@@ -17,14 +18,14 @@ export class CampState extends State {
     // cena 3D de fundo (solo + elementos, como no BootState)
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(200, 200),
-      new THREE.MeshStandardMaterial({ color: 0x1a2418, roughness: 1 })
+      Materials.ground(0x1a2418)
     );
     ground.rotation.x = -Math.PI / 2;
     s.add(ground);
     // fogo/acampamento central (luz point + cone)
     this.fire = new THREE.Mesh(
       new THREE.ConeGeometry(0.6, 1.4, 6),
-      new THREE.MeshBasicMaterial({ color: 0xff8a3a })
+      Materials.fire()
     );
     this.fire.position.set(0, 0.7, 0);
     s.add(this.fire);
