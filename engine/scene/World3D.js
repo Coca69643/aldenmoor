@@ -7,6 +7,7 @@
 // ============================================================
 
 import * as THREE from 'three';
+import { Materials } from './Materials.js';
 
 // Paleta dos biomas (core.js) mapeada para cores 3D.
 const BIOME_COLORS = {
@@ -33,7 +34,7 @@ export class World3D {
     // arena: um plano de solo com borda visível
     const arenaSize = 60;
     const groundGeo = new THREE.PlaneGeometry(arenaSize, arenaSize);
-    const groundMat = new THREE.MeshStandardMaterial({ color: palette.ground, roughness: 1 });
+    const groundMat = Materials.ground(palette.ground);
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = 0;
@@ -47,7 +48,7 @@ export class World3D {
     this.group.add(grid);
 
     // borda da arena (low wall visual)
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x0a0806, roughness: 1 });
+    const wallMat = Materials.wall(0x0a0806);
     const wallH = 1.2;
     const makeWall = (x, z, w, d) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), wallMat);
@@ -82,7 +83,7 @@ export class World3D {
   _buildProps(palette, arenaSize, q) {
     const r = Math.random;
     const count = q === 'low' ? 8 : q === 'mid' ? 16 : 28;
-    const mat = new THREE.MeshStandardMaterial({ color: palette.accent, roughness: 1, flatShading: true });
+    const mat = Materials.prop(palette.accent);
     const tmp = new THREE.Object3D();
 
     const defs = [

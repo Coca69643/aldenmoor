@@ -6,10 +6,12 @@
 // ============================================================
 
 import * as THREE from 'three';
+import { PostFX } from './PostFX.js';
 
 export class Scene3D {
-  constructor(canvas) {
+  constructor(canvas, quality) {
     this.canvas = canvas;
+    this.quality = quality || 'mid';
     // renderer WebGL. Cap pixel ratio em 2 (3x mata o FPS no mobile).
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -40,17 +42,28 @@ export class Scene3D {
     this.camera.lookAt(0, 1, 0);
 
     this._setupLights();
+
+    // v5 — stack de post-processing (tone mapping + vignette + grain).
+    // É o que tira o look flat/default e dá a "atmosfera" polida.
+    this.postfx = new PostFX(this.renderer, this.scene, this.camera, this.quality);
+
     this.resize();
   }
 
   _setupLights() {
-    // 1 luz direcional (máximo 1 que projeta sombra em mobile) + fill ambient.
-    const hemi = new THREE.HemisphereLight(0x9fb8ff, 0x20140a, 0.9);
+    // Light rig completo: hemisphere (fill) + sun (key) + RIM light
+    // (backlight) para separar silhuetas e dar "definition" aos personagens.
+    const hemi = new THREE.HemisphereLight(0x9fb8ff, 0x20140a, 0.8);
     this.scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffe6b0, 1.1);
     sun.position.set(20, 30, 10);
     this.scene.add(sun);
     this.sun = sun;
+    // rim: direcional de trás, cor fria, separa o contorno
+    const rim = new THREE.DirectionalLight(0x6a8aff, 0.7);
+    rim.position.set(-15, 12, -20);
+    this.scene.add(rim);
+    this.rim = rim;
   }
 
   // Adiciona um objeto à cena (grupo ou mesh).
@@ -62,9 +75,14 @@ export class Scene3D {
     this.scene.remove(obj);
   }
 
-  // Renderiza um frame. O loop do Game chama isso após o update.
-  render() {
-    this.renderer.render(this.scene, this.camera);
+  // Renderiza um frame (com post-processing). O loop do Game chama isso.
+  render(dt) {
+    if (this.postfx) {
+      this.postfx.decayCA(dt || 0);
+      this.postfx.render(dt || 0);
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   // v5 — resolução adaptiva: alimenta o frame time (ms); ajusta a
@@ -106,6 +124,7 @@ export class Scene3D {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    if (this.postfx) this.postfx.resize(w, h);
   }
 
   // Limpa a cena (remove tudo) — usado em transições de estado.

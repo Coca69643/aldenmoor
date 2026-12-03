@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { ARENA_HALF } from './Hunter3D.js';
+import { Materials } from '../scene/Materials.js';
 
 const TYPE_COLORS = {
   slime: 0x5aaa5a, lobo: 0x8a6a4a, fungo: 0xb040a0,
@@ -32,7 +33,8 @@ export class Monster3D {
 
   _build() {
     const color = TYPE_COLORS[this.type] || 0x9a4a4a;
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true });
+    // receita unificada: corpo do monstro com a receita estilizada
+    const mat = Materials.monsterBody(color);
     this.group = new THREE.Group();
 
     // corpo do monstro (formato variante por tipo)
@@ -49,8 +51,8 @@ export class Monster3D {
     this.group.add(body);
     this.body = body;
 
-    // olhos (accent)
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffe070 });
+    // olhos (accent) — sempre legíveis
+    const eyeMat = Materials.monsterEye();
     const eyeGeo = new THREE.SphereGeometry(0.1, 6, 6);
     const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
     eyeL.position.set(-0.25, 1.0, 0.55);
@@ -69,7 +71,7 @@ export class Monster3D {
     // sombra
     const shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.7, 12),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3 })
+      Materials.shadow(0.3)
     );
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.03;

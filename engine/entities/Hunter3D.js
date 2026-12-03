@@ -7,6 +7,7 @@
 // ============================================================
 
 import * as THREE from 'three';
+import { Materials } from '../scene/Materials.js';
 
 export const ARENA_HALF = 28; // meia-largura da arena 3D (match com World3D)
 
@@ -29,8 +30,9 @@ export class Hunter3D {
   }
 
   _build() {
-    const matBody = new THREE.MeshStandardMaterial({ color: 0x3a4a6a, roughness: 0.7, flatShading: true });
-    const matAccent = new THREE.MeshStandardMaterial({ color: 0xc9a84c, roughness: 0.5, metalness: 0.2, flatShading: true });
+    // receita unificada de materiais (direção de arte)
+    const matBody = Materials.hunterBody();
+    const matAccent = Materials.hunterMetal();
 
     // corpo
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 0.9, 4, 8), matBody);
@@ -51,7 +53,7 @@ export class Hunter3D {
     // sombra simple (blob): disco escuro no solo
     const shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.6, 12),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 })
+      Materials.shadow(0.35)
     );
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.03;
