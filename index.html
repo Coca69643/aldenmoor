@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0a0806">
-<meta name="description" content="Aldenmoor: A Caçada — RPG de caça a monstros 2D pixel-art, 100% offline, para mobile em landscape. Monster Hunter × Roguelike × Deckbuilding × Sobrevivência.">
+<meta name="description" content="Aldenmoor: A Caçada — RPG de caça a monstros 3D, 100% offline, para mobile em landscape. Monster Hunter × Roguelike × Deckbuilding × 3D. Motor 3D próprio.">
 <title>Aldenmoor: A Caçada</title>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon.svg">
@@ -16,7 +16,7 @@
 <body>
   <div id="app">
     <div id="canvas-wrap">
-      <canvas id="game-canvas" width="480" height="270"></canvas>
+      <canvas id="game-canvas"></canvas>
       <div id="ui-root"></div>
     </div>
     <div id="rotate-warning">
@@ -27,14 +27,9 @@
     </div>
   </div>
 
-  <script type="module" src="js/game.js"></script>
-  <script>
-    // Service Worker para modo offline (só em contexto de serviço)
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').catch(() => {});
-      });
-    }
-  </script>
+  <!-- v5 (3D): entry point do Vite. O service worker foi removido — ele
+       quebra o bridge do Capacitor no build nativo (app não é mais
+       "site disfarçado de app", é um app empacotado). -->
+  <script type="module" src="/main.js"></script>
 </body>
 </html>

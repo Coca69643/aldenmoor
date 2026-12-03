@@ -6,3 +6,7 @@ node_modules/
 .DS_Store
 .vscode/
 .idea/
+
+# v5 (3D): saída do Vite + projeto Android gerado pelo Capacitor
+dist/
+android/
