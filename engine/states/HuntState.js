@@ -155,6 +155,9 @@ export class HuntState extends State {
     for (const m of this.monsters) {
       if (m.alive) m.update(dt, this.hunter, this.world);
     }
+
+    // atmosfera do mundo (poeira, time-of-day)
+    if (this.world3d) this.world3d.update(dt);
     for (const m of this.monsters) if (!m.alive) { m.dispose(); }
     this.monsters = this.monsters.filter((m) => m.alive);
 
