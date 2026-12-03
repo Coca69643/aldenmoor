@@ -216,6 +216,10 @@ html,body{width:100%;height:100%;height:100dvh;overflow:hidden;
   transition:transform .08s,background .15s;white-space:nowrap;}
 .weapon-btn:active{background:radial-gradient(circle at 40% 35%,rgba(201,168,76,.6),rgba(201,168,76,.2));transform:scale(.92);}
 .weapon-btn.active{border-color:#ff7a4a;color:#ffb58a;box-shadow:0 0 16px rgba(255,122,74,.5);}
+/* v5 (3D) — floats de dano projetados da cena 3D para a tela */
+.float-3d{position:absolute;z-index:9997;font-weight:bold;font-size:14px;
+  pointer-events:none;text-shadow:0 1px 2px #000,0 0 4px #000;white-space:nowrap;
+  transform:translate(-50%,-50%);}
 
 .card-row{position:absolute;bottom:calc(var(--sb) + 8px);right:8px;display:flex;gap:5px;
   flex-wrap:wrap;justify-content:flex-end;max-width:60%;pointer-events:none;}
