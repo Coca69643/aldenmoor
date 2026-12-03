@@ -54,12 +54,18 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
-      - name: Preparar assets web (www)
+      - name: Construir web (Vite → dist)
+        # v5 (3D): o Vite empacota o motor 3D (Three.js bundled, zero CDN)
+        # e gera o bundle em dist/, que o Capacitor usa como webDir.
+        run: npm run build
+
+      - name: Verificar bundle web
         run: |
           set -e
-          mkdir -p www
-          cp -r index.html css js icons manifest.json sw.js _headers www/
-          ls -la www
+          test -f dist/index.html
+          test -d dist/assets
+          ls -la dist
+          echo "Bundle web OK"
 
       - name: Adicionar plataforma Android (Capacitor)
         run: npx cap add android

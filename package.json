@@ -1,21 +1,29 @@
 {
   "name": "aldenmoor-a-cacada",
-  "version": "3.0.0",
-  "description": "RPG de caça a monstros 2D pixel-art, offline, para mobile landscape. Monster Hunter × Roguelike × Deckbuilding × Relíquias × Sobrevivência. Combate move-and-shoot.",
+  "version": "5.0.0",
+  "description": "RPG de caça a monstros 3D, offline, para mobile landscape. Monster Hunter × Roguelike × Deckbuilding × 3D. Motor 3D próprio com máquina de estados.",
   "type": "module",
   "private": true,
   "scripts": {
-    "serve": "python3 -m http.server 8080",
+    "dev": "vite",
+    "serve": "vite",
+    "build": "vite build",
     "icons": "node tools/make-icons.js",
     "test": "node tools/smoke.mjs",
+    "test:engine": "node tools/smoke-engine.mjs",
     "test:dom": "node tools/dom-sim-v3.mjs",
-    "cap:sync": "cap sync android",
-    "apk:debug": "cd android && ./gradlew assembleDebug"
+    "cap:sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/screen-orientation": "^6.0.4",
+    "@capacitor/status-bar": "^6.0.3",
+    "three": "^0.169.0"
   },
   "devDependencies": {
     "@capacitor/android": "^8.6.3",
     "@capacitor/cli": "^8.6.3",
     "@capacitor/core": "^8.6.3",
-    "jsdom": "^26.0.0"
+    "jsdom": "^26.0.0",
+    "vite": "^5.4.0"
   }
 }
