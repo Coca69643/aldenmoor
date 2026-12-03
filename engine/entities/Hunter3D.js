@@ -94,12 +94,51 @@ export class Hunter3D {
     this.group.rotation.y = this.facing;
   }
 
-  // sinal de ataque (pulso da arma) — hook para o combate (etapa 3)
-  attackPulse(t) {
-    if (this.weapon) {
-      const s = 1 + 0.25 * Math.sin(t * 30);
-      this.weapon.scale.set(1, s, 1);
+  // Animação com PESO: idle breathing + respiração do corpo.
+  // O "peso" vem do amplitude suave e do offset não-linear (não linear =
+  // orgânico, não robótico). Roda sempre; o ataque sobrescreve temporariamente.
+  update(dt) {
+    this._t = (this._t || 0) + dt;
+    const t = this._t;
+    if (this.body && !this._attacking) {
+      // respiração: corpo sobe/desce suavemente (sin não-linear)
+      const breathe = Math.sin(t * 1.6) * 0.04;
+      this.body.position.y = 1.1 + breathe;
     }
+    // cabeça levemente respondendo (follow-through leve)
+    if (this.head && !this._attacking) {
+      this.head.position.y = 1.9 + Math.sin(t * 1.6 + 0.4) * 0.03;
+    }
+  }
+
+  // Ataque com PESO: ANTICIPATIVE (o peso recua antes de avançar) +
+  // FOLLOW-THROUGH (retorna com inércia). Um arco completo de 0.35s.
+  attackAnim(t) {
+    if (!this.weapon) return;
+    // ciclo: 0.35s. peek no 0.12 (avanço), retorno com overshoot.
+    const dur = 0.35;
+    const phase = (t % dur) / dur;
+    // ease: antecipação (recuo) até 0.15, golpe 0.15-0.3, retorno
+    let k = 0;
+    if (phase < 0.15) k = -0.5 * (phase / 0.15);        // recuo
+    else if (phase < 0.3) k = (phase - 0.15) / 0.15;    // golpe
+    else k = 1 - (phase - 0.3) / 0.7;                   // retorno com inércia
+    // weapon scale + leve rotação (swing)
+    const swing = 1 + 0.35 * Math.max(0, k);
+    this.weapon.scale.set(1, swing, 1);
+    this.weapon.rotation.z = -0.4 * k;
+  }
+
+  // Sinal de ataque (hook do combate): usa o ataque com peso.
+  attackPulse(t) {
+    this._attacking = true;
+    this.attackAnim(t);
+  }
+
+  // Quando o ataque termina, volta ao idle.
+  _endAttack() {
+    this._attacking = false;
+    if (this.weapon) { this.weapon.scale.set(1, 1, 1); this.weapon.rotation.z = 0; }
   }
 
   dispose() {

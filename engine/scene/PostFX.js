@@ -11,6 +11,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 
 // Pass combinado: vignette + film grain + aberração cromática leve.
 // Um só shader = mais barato que vários passes separados.
@@ -88,12 +89,46 @@ export class PostFX {
     this.lookPass.uniforms.uGrain.value = q === 'low' ? 0.03 : q === 'high' ? 0.08 : 0.06;
     this.composer.addPass(this.lookPass);
 
+    // OutlinePass: contorno de silhueta para LEGIBILIDADE (readability
+    // antes de beleza). Só ativo quando há targets; escondido em low
+    // (custo alto) e em menu (sem personagens). Ajustado por qualidade.
+    this.outlinePass = new OutlinePass(
+      new THREE.Vector2(
+        renderer.domElement.width,
+        renderer.domElement.height
+      ),
+      scene,
+      camera
+    );
+    this.outlinePass.enabled = false;
+    this.outlinePass.visibleEdgeColor.setHex(0xfff2c0);
+    this.outlinePass.hiddenEdgeColor.setHex(0x20140a);
+    this.outlinePass.edgeStrength = q === 'high' ? 3.5 : q === 'mid' ? 2.5 : 2;
+    this.outlinePass.edgeGlow = 0.8;
+    this.outlinePass.edgeThickness = q === 'high' ? 3 : 2;
+    this.outlinePass.pulsePeriod = 0;
+    this.composer.addPass(this.outlinePass);
+
     // OutputPass: tone mapping (ACES) + espaço de cor. É o que dá o
     // look "renderizado" (não flat) e garante cores consistentes.
     this.outputPass = new OutputPass();
     this.composer.addPass(this.outputPass);
 
     this._applyToneMapping(q);
+  }
+
+  // Define os alvos do contorno (leitura). `targets` = array de Object3D
+  // (hunter, monstro). Chamado pelos states quando os personagens existem.
+  setOutlineTargets(targets) {
+    this._outlineTargets = targets;
+    if (!this.outlinePass) return;
+    if (targets && targets.length) {
+      this.outlinePass.selectedObjects = targets;
+      this.outlinePass.enabled = true;
+    } else {
+      this.outlinePass.selectedObjects = [];
+      this.outlinePass.enabled = false;
+    }
   }
 
   _applyToneMapping(q) {

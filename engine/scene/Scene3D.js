@@ -85,6 +85,12 @@ export class Scene3D {
     }
   }
 
+  // Define os alvos do contorno de silhueta (leitura do combate).
+  // Chamado pelos states quando os personagens existem/sumem.
+  setOutlineTargets(targets) {
+    if (this.postfx) this.postfx.setOutlineTargets(targets);
+  }
+
   // v5 — resolução adaptiva: alimenta o frame time (ms); ajusta a
   // resolução de render para manter o FPS alvo. Se muitos frames
   // ultrapassarem o budget, reduz a resolução; com folga, restaura.
@@ -125,6 +131,13 @@ export class Scene3D {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     if (this.postfx) this.postfx.resize(w, h);
+    // v5 — outline pass precisa de resolução atualizada para o contorno
+    if (this.postfx && this.postfx.outlinePass) {
+      const pp = this.postfx.outlinePass;
+      pp.resolutionX = w;
+      pp.resolutionY = h;
+      pp.setSize(w, h);
+    }
   }
 
   // Limpa a cena (remove tudo) — usado em transições de estado.
